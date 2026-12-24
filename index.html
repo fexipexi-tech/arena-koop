@@ -149,6 +149,7 @@
     #cards svg { grid-row: 1 / 3; width: 56px; height: 56px; align-self: center; }
   }
   /* ---------- Koop ---------- */
+  #start { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   body:not(.touching) .fingers, body.touching .keyboard { display: none; }
   #hud > #mates { gap: 6px; padding: 0; background: none; flex-wrap: wrap; } #mates:empty { display: none; }
   .mate { display: flex; align-items: center; gap: 3px; min-height: 34px; padding: 0 9px; border-radius: 8px; font-size: 14px; background: rgba(42, 22, 38, .72); border-left: 5px solid var(--who); }
@@ -170,6 +171,29 @@
   #invite button { min-height: 44px; font-size: 16px; padding: 0 16px; background: #ffc46b; color: #24152b; }
   #go:disabled { opacity: .55; cursor: default; }
   @media (orientation: portrait) { #mates { order: 7; } }
+  /* ---------- Einstellungen: Lautstärke und Tasten ---------- */
+  #optionsOpen { min-height: 48px; font-size: 18px; background: rgba(255, 241, 218, .18); color: #fff1da; } #optionsOpen:hover { background: rgba(255, 241, 218, .3); }
+  #options { position: fixed; inset: 0; z-index: 3; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 16px; color: #fff1da; background: #2a1626; padding: calc(8px + var(--t)) calc(14px + var(--r)) calc(8px + var(--b)) calc(14px + var(--l)); }
+  #options h2 { font-size: 30px; line-height: 1.1; } #options h3 { font-size: 18px; color: #ffc46b; }
+  #optionCols { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 480px); gap: 40px; width: min(100%, 860px); }
+  #volumes, #binds { display: grid; gap: 8px; margin-top: 8px; }
+  .volume { display: grid; grid-template-columns: 92px minmax(0, 1fr) 52px; align-items: center; gap: 10px; min-height: 40px; font-weight: bold; font-size: 16px; }
+  .volume input { width: 100%; height: 32px; margin: 0; accent-color: #ffc46b; cursor: pointer; } .volume input:focus-visible { outline: 3px solid #ffc46b; outline-offset: 2px; border-radius: 6px; }
+  .volume output { text-align: right; font-variant-numeric: tabular-nums; }
+  #soundInfo, #keyInfo { font-size: 14px; line-height: 1.35; min-height: 2.7em; margin-top: 8px; }
+  .bind { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; font-weight: bold; font-size: 16px; } .bind.none > span { color: #ff9c8f; }
+  .bind div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .bind button, .bind i { min-height: 38px; padding: 0 4px; border-radius: 8px; border: 2px solid rgba(255, 241, 218, .35); background: rgba(255, 241, 218, .12); color: #fff1da; font: bold 14px "Trebuchet MS", sans-serif; display: grid; place-items: center; }
+  .bind i { border-color: transparent; background: none; color: #cbb9b4; }
+  .bind button:hover { background: rgba(255, 241, 218, .24); } .bind button.empty { color: #cbb9b4; border-style: dashed; }
+  .bind button.wait, .bind button.wait:hover { background: #ffc46b; color: #24152b; border-color: #fff1da; }
+  #optionRow { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } #optionRow button { min-height: 44px; padding: 0 1.1em; font-size: 16px; }
+  #keysReset { background: rgba(255, 241, 218, .16); color: #fff1da; } #keysReset:hover { background: rgba(255, 241, 218, .28); }
+  @media (max-height: 560px) { #options { gap: 6px; } #options h2 { display: none; } #options h3 { font-size: 15px; } #volumes, #binds { gap: 3px; margin-top: 3px; } .volume { min-height: 34px; font-size: 14px; } .bind { font-size: 14px; } .bind button, .bind i { min-height: 28px; font-size: 13px; } #soundInfo, #keyInfo { font-size: 12px; margin-top: 3px; } #optionRow button { min-height: 36px; font-size: 14px; } }
+  @media (max-width: 760px) { #optionCols { gap: 18px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .volume { grid-template-columns: 76px minmax(0, 1fr) 46px; gap: 6px; } .bind { grid-template-columns: 76px minmax(0, 1fr); gap: 6px; } .bind button, .bind i { font-size: 12px; padding: 0 1px; } }
+  @media (max-width: 600px) { #options { gap: 6px; } #options h2 { display: none; } #options h3 { font-size: 15px; } .volume, .bind { font-size: 14px; } #soundInfo, #keyInfo { font-size: 13px; margin-top: 4px; } #optionCols { grid-template-columns: minmax(0, 1fr); gap: 6px; } .volume { min-height: 30px; } .volume input { height: 28px; } .bind button, .bind i { min-height: 32px; } #volumes, #binds { gap: 4px; margin-top: 4px; } #soundInfo { min-height: 0; } }
+  @media (max-height: 520px) { body.picking #start button { min-height: 40px; } }
+  body.touching #optionCols { grid-template-columns: minmax(0, 420px); justify-content: center; } /* am Handy gibt es keine Tasten */
 </style>
 </head>
 <body>
@@ -205,14 +229,22 @@
     <dt>Doppelpfeil</dt><dd>Dash zum Stick (Volt: Teleport, Eisschwert: Eiszapfen)</dd>
   </dl>
   <dl class="keyboard">
-    <dt>A / D / S</dt><dd>Laufen, durch Plattform fallen</dd>
-    <dt>Leertaste / W</dt><dd>Springen, in der Luft nochmal</dd>
-    <dt>Linksklick</dt><dd>Angriff zur Maus</dd>
-    <dt>Rechtsklick</dt><dd>Dash zur Maus (Volt: Teleport, Eisschwert: Eiszapfen)</dd>
-    <dt>P / M</dt><dd>Pause / Ton</dd>
+    <dt id="helpMove"></dt><dd>Laufen, durch Plattform fallen</dd>
+    <dt id="helpJump"></dt><dd>Springen, in der Luft nochmal</dd>
+    <dt id="helpAttack"></dt><dd>Angriff zur Maus</dd>
+    <dt id="helpDash"></dt><dd>Dash zur Maus (Volt: Teleport, Eisschwert: Eiszapfen)</dd>
+    <dt id="helpPause"></dt><dd>Pause / Ton</dd>
   </dl>
   <p id="turn" class="fingers">Quer gehalten ist das Bild größer.</p>
-  <button id="go">Kampf starten</button>
+  <div id="start"><button id="go">Kampf starten</button><button id="optionsOpen">Einstellungen</button></div>
+</div>
+<div id="options" role="dialog" aria-labelledby="optionsTitle" hidden>
+  <h2 id="optionsTitle">Einstellungen</h2>
+  <div id="optionCols">
+    <section><h3>Lautstärke</h3><div id="volumes"></div><p id="soundInfo" aria-live="polite"></p></section>
+    <section class="keyboard"><h3>Tasten</h3><div id="binds"></div><p id="keyInfo" aria-live="polite"></p></section>
+  </div>
+  <div id="optionRow"><button id="keysReset" class="keyboard">Tasten zurücksetzen</button><button id="optionsBack">Fertig</button></div>
 </div>
 <div id="choice" hidden>
   <h2>Wähle ein Item</h2>
@@ -259,8 +291,38 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let best = 0;
 try { best = +localStorage.getItem("arena-koop-best") || 0; } catch {}
 
+// ---------- Einstellungen des Spielers: Lautstärke und Tasten ----------
+const VOLUMES = { all: "Gesamt", sfx: "Effekte", music: "Bossmusik", weather: "Wetter" };
+const ACTIONS = { left: "Links", right: "Rechts", jump: "Springen", down: "Runter", attack: "Angriff", dash: "Dash", pause: "Pause", mute: "Ton an/aus" };
+const KEYS = { // Tasten zu Beginn, "" = leeres Feld. Maustasten heißen Mouse0 bis Mouse4
+  left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"], jump: ["Space", "KeyW", "ArrowUp"], down: ["KeyS", "ArrowDown"],
+  attack: ["Mouse0", ""], dash: ["Mouse2", ""], pause: ["KeyP"], mute: ["KeyM"],
+};
+const freshKeys = () => Object.fromEntries(Object.entries(KEYS).map(([a, list]) => [a, [...list]]));
+const options = { volume: { all: 100, sfx: 100, music: 100, weather: 100 }, keys: freshKeys(), names: {} }; // names: Beschriftung der Tasten auf dieser Tastatur
+const badKey = code => !code || /^(F\d+|Escape|Unidentified|CapsLock|NumLock|ScrollLock|Pause|PrintScreen|ContextMenu|Delete|Backspace|(Control|Alt|Meta|OS).*)$/.test(code); // braucht der Browser oder das Menü
+try { // nur übernehmen, was gültig ist
+  const old = JSON.parse(localStorage.getItem("arena-options")) || {}, used = new Set();
+  for (const k in VOLUMES) if (Number.isFinite(old.volume?.[k])) options.volume[k] = clamp(Math.round(old.volume[k]), 0, 100);
+  if (old.keys) for (const a in KEYS) if (Array.isArray(old.keys[a])) options.keys[a] = KEYS[a].map((_, i) => old.keys[a][i]).map(c => typeof c !== "string" || badKey(c) ? "" : c);
+  for (const a in KEYS) options.keys[a] = options.keys[a].map(c => c && !used.has(c) ? (used.add(c), c) : "");
+  for (const [code, name] of Object.entries(old.names || {})) if (typeof name === "string" && name.length === 1) options.names[code] = name;
+} catch {}
+function saveOptions() { try { localStorage.setItem("arena-options", JSON.stringify(options)); } catch {} }
+
 // ---------- Ton ----------
 let audio = null, muted = false;
+let mixer = null; // je ein Regler für Effekte, Bossmusik und Wetter, dahinter einer für alles
+const loudness = k => (options.volume[k] / 100) ** 2; // so klingt die Mitte des Reglers auch halb so laut
+function makeMixer() {
+  mixer = {}; for (const k in VOLUMES) mixer[k] = audio.createGain();
+  for (const k in VOLUMES) { mixer[k].gain.value = loudness(k); mixer[k].connect(k === "all" ? audio.destination : mixer.all); }
+}
+function setVolume(k, v) {
+  options.volume[k] = clamp(Math.round(v), 0, 100); saveOptions();
+  if (mixer) mixer[k].gain.value = loudness(k);
+}
+const out = (ctx, k = "sfx") => mixer && ctx === audio ? mixer[k] : ctx.destination;
 function sound(from, to, dur, type = "square", vol = 0.05) {
   if (!audio || muted) return;
   const t = audio.currentTime, o = audio.createOscillator(), v = audio.createGain();
@@ -269,7 +331,7 @@ function sound(from, to, dur, type = "square", vol = 0.05) {
   o.frequency.exponentialRampToValueAtTime(to, t + dur);
   v.gain.setValueAtTime(vol, t);
   v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(v).connect(audio.destination);
+  o.connect(v).connect(out(audio));
   o.start(t); o.stop(t + dur);
 }
 
@@ -286,7 +348,7 @@ function fire(ctx, { dur, attack, vol, type, sweep, q, crackles }) {
     const n = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), v = ctx.createGain();
     n.buffer = fireNoise; n.loop = true; flt.type = kind; flt.frequency.setValueAtTime(f, at); flt.Q.value = res;
     v.gain.setValueAtTime(0.0001, at); v.gain.linearRampToValueAtTime(peak, at + rise); v.gain.exponentialRampToValueAtTime(0.0001, at + len);
-    n.connect(flt).connect(v).connect(ctx.destination);
+    n.connect(flt).connect(v).connect(out(ctx));
     n.start(at, Math.random()); n.stop(at + len);
     return flt.frequency;
   };
@@ -301,7 +363,7 @@ function fireIgnite(ctx = audio) {
   const t = ctx.currentTime, o = ctx.createOscillator(), v = ctx.createGain();
   o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.5);
   v.gain.setValueAtTime(0.35, t); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-  o.connect(v).connect(ctx.destination); o.start(t); o.stop(t + 0.6);
+  o.connect(v).connect(out(ctx)); o.start(t); o.stop(t + 0.6);
 }
 // Schwingen: kurzes, helles Fauchen, jedes Mal leicht anders
 function fireSwing(ctx = audio) {
@@ -315,7 +377,7 @@ function glass(ctx, f, at, dur, vol) {
     const o = ctx.createOscillator(), v = ctx.createGain();
     o.frequency.value = f * ratio;
     v.gain.setValueAtTime(vol * amp, at); v.gain.exponentialRampToValueAtTime(0.0001, at + dur / ratio ** 0.6);
-    o.connect(v).connect(ctx.destination); o.start(at); o.stop(at + dur);
+    o.connect(v).connect(out(ctx)); o.start(at); o.stop(at + dur);
   }
 }
 // Aufsammeln: Frost kriecht knackend hoch, darüber steigt ein Glockenspiel aus Eis auf
@@ -390,14 +452,14 @@ function cackle() {
     const t = audio.currentTime + i * 0.1, f = 760 - i * 45 + rand(-25, 25), o = audio.createOscillator(), v = audio.createGain();
     o.type = "sawtooth"; o.frequency.setValueAtTime(f * 1.25, t); o.frequency.exponentialRampToValueAtTime(f * 0.75, t + 0.08);
     v.gain.setValueAtTime(0.045, t); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-    o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.1);
+    o.connect(v).connect(out(audio)); o.start(t); o.stop(t + 0.1);
   }
 }
 function makeOrchestra(ctx) {
   const hz = m => 440 * 2 ** ((m - 69) / 12);
   const mix = ctx.createGain(), master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
   mix.gain.value = 0.5; comp.threshold.value = -16; comp.ratio.value = 5;
-  mix.connect(comp).connect(master).connect(ctx.destination); // Lautstärke erst nach dem Kompressor
+  mix.connect(comp).connect(master).connect(out(ctx, "music")); // Lautstärke erst nach dem Kompressor
   // Rauschen für Trommeln und Becken, dazu ein Hall wie in einer großen Arena
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), nd = noise.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
@@ -487,7 +549,7 @@ function makeOrchestra(ctx) {
       const b = o.bus();
       song.win.forEach((m, i) => { const last = i === 3, at = t + i * 0.16; o.brass(b, m, at, last ? 1.5 : 0.14, 0.15); if (last) for (const x of song.win) o.choir(b, x, at, 1.6, 0.08); o.taiko(b, at, 0.7); });
       o.crash(b, t + 0.48, 0.25);
-      setTimeout(() => b.disconnect(), 6000);
+      setTimeout(() => b.disconnect(), 6000); return b;
     },
   };
   return o;
@@ -563,7 +625,10 @@ function selectHero(i) {
   myHero = i; try { localStorage.setItem("arena-koop-hero", i); } catch {}
   if (role === "guest") send({ k: "hero", i }); else setHero(0, i);
   [...$("heroes").children].forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-pressed", k === i); });
-  const h = HEROES[i]; $("heroText").innerHTML = `<b>${h.role}:</b> ${h.about} <b>${h.sword}</b> ab Welle ${CFG.flameWave}: ${h.text}`;
+  showHeroText();
+}
+function showHeroText() {
+  const h = HEROES[myHero]; $("heroText").innerHTML = `<b>${h.role}:</b> ${h.about} <b>${h.sword}</b> ab Welle ${CFG.flameWave}: ${touching ? h.text.replace("Rechtsklick", "Der Dash-Knopf") : h.text.replace("Rechtsklick", keyName(options.keys.dash.find(Boolean)) || "Der Dash")}`;
 }
 function buildHeroes() { // Knöpfe mit Bild der Figur und ihrem Schwert
   HEROES.forEach((h, i) => {
@@ -783,20 +848,117 @@ function itemFx(who, i) { // Lichtsäule, Ringe und das Symbol über der Figur
 }
 function fanfare(type) { if (orchestra && SONGS[type]) orchestra.fanfare(SONGS[type], audio.currentTime + 0.35); }
 
+// ---------- Einstellungsmenü ----------
+const KEY_NAMES = {
+  Space: "Leertaste", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", ShiftLeft: "Shift links", ShiftRight: "Shift rechts", Enter: "Enter", Tab: "Tab",
+  Mouse0: "Linksklick", Mouse1: "Mausrad", Mouse2: "Rechtsklick", Mouse3: "Maustaste 4", Mouse4: "Maustaste 5", Insert: "Einfg", Home: "Pos1", End: "Ende", PageUp: "Bild ↑", PageDown: "Bild ↓",
+  Backquote: "^", Minus: "ß", Equal: "´", BracketLeft: "Ü", BracketRight: "+", Semicolon: "Ö", Quote: "Ä", Backslash: "#", IntlBackslash: "<", Comma: ",", Period: ".", Slash: "-",
+};
+const PAD = { Add: "+", Subtract: "-", Multiply: "×", Divide: "÷", Decimal: "," };
+const keyName = code => !code ? "" : options.names[code] || KEY_NAMES[code] || (code.startsWith("Numpad") ? "Num " + (PAD[code.slice(6)] || code.slice(6)) : code.replace(/^(Key|Digit)/, ""));
+function learnName(e) { // Beschriftung merken, damit etwa Y und Z auf jeder Tastatur stimmen
+  if (e.shiftKey || e.ctrlKey || e.altKey || e.code.startsWith("Numpad") || e.key.length !== 1 || e.key === " ") return;
+  const big = e.key.toLocaleUpperCase("de"); options.names[e.code] = big.length === 1 ? big : e.key;
+}
+const uses = (action, code) => options.keys[action].includes(code);
+let waiting = null, skipClick = false, skipUp = ""; // waiting: Feld, das gerade auf eine neue Taste wartet
+let trial = null, airTrial = 0; // Klangproben für Bossmusik und Wetter
+
+function showOptions() {
+  [...$("volumes").children].forEach((row, i) => {
+    const v = options.volume[Object.keys(VOLUMES)[i]], input = row.querySelector("input"); if (+input.value !== v) input.value = v; row.querySelector("output").textContent = v + " %";
+  });
+  $("soundInfo").textContent = muted ? "Der Ton ist gerade aus. Beweg einen Regler, dann geht er wieder an." : "Beim Loslassen hörst du eine Probe.";
+  for (const row of $("binds").children) {
+    const a = row.dataset.action; row.classList.toggle("none", !options.keys[a].some(Boolean));
+    row.querySelectorAll("button").forEach((b, i) => {
+      const wait = waiting?.a === a && waiting.i === i, name = keyName(options.keys[a][i]);
+      b.className = wait ? "wait" : name ? "" : "empty"; b.textContent = wait ? "Drücke …" : name || "–";
+      b.setAttribute("aria-label", `${ACTIONS[a]}, Taste ${i + 1}: ${wait ? "wartet auf eine Taste" : name || "leer"}`);
+    });
+  }
+  const first = a => keyName(options.keys[a].find(Boolean)) || "–";
+  $("helpMove").textContent = [first("left"), first("right"), first("down")].join(" / ");
+  $("helpJump").textContent = options.keys.jump.filter(Boolean).slice(0, 2).map(keyName).join(" / ") || "–";
+  $("helpAttack").textContent = first("attack"); $("helpDash").textContent = first("dash"); $("helpPause").textContent = first("pause") + " / " + first("mute");
+  showHeroText();
+}
+const KEY_HINT = "Klick auf ein Feld und drücke dann die neue Taste. Auch Maustasten gehen.";
+function waitFor(a, i) {
+  waiting = a ? { a, i } : null; showOptions();
+  $("keyInfo").textContent = a ? `Drücke die neue Taste für ${ACTIONS[a]}. Für eine Maustaste klick auf das gelbe Feld. Esc bricht ab, Entf macht das Feld leer.` : KEY_HINT;
+}
+function assign(code) { // neue Taste eintragen; gehört sie schon woanders hin, tauschen die beiden Felder
+  const { a, i } = waiting, list = options.keys, before = list[a][i]; let text = code ? `${ACTIONS[a]} liegt jetzt auf ${keyName(code)}.` : `Das Feld bei ${ACTIONS[a]} ist jetzt leer.`;
+  const other = code && Object.keys(list).find(b => uses(b, code));
+  if (other) { list[other][list[other].indexOf(code)] = before; if (other !== a && before) text += ` ${ACTIONS[other]} hat dafür ${keyName(before)} bekommen.`; }
+  list[a][i] = code;
+  const empty = Object.keys(list).filter(b => !list[b].some(Boolean)).map(b => ACTIONS[b]);
+  if (empty.length) text += ` Ohne Taste: ${empty.join(", ")}.`;
+  saveOptions(); waitFor(null); $("keyInfo").textContent = text;
+}
+function catchKey(e) { // Tastendruck, während ein Feld wartet
+  e.preventDefault(); if (e.repeat) return;
+  skipUp = e.code;
+  if (e.code === "Escape") return waitFor(null);
+  if (e.code === "Delete" || e.code === "Backspace") return assign("");
+  if (badKey(e.code)) { $("keyInfo").textContent = "Diese Taste braucht der Browser oder Windows. Nimm bitte eine andere."; return; }
+  learnName(e); assign(e.code);
+}
+addEventListener("mousedown", e => { // Maustaste nur auf dem wartenden Feld, ein Klick daneben bricht ab
+  if (e.button > 2) e.preventDefault(); // sonst blättert der Browser zurück
+  skipClick = false; if (!waiting) return;
+  if (touching || !e.target.closest?.("button.wait")) return waitFor(null);
+  e.preventDefault(); skipClick = e.button === 0; assign("Mouse" + e.button);
+}, true);
+function openOptions(open) {
+  if (open) waitFor(null); else { waiting = null; stopTrials(); }
+  $("options").hidden = !open; $(open ? "optionsBack" : "optionsOpen").focus({ preventScroll: true });
+}
+function stopTrials() { trial?.disconnect(); trial = null; airTrial = 0; }
+function tryVolume(k) { // kurze Klangprobe
+  initAudio(); if (!audio) return; stopTrials();
+  if (k === "music") { musicTick(); trial = orchestra.fanfare(SONGS.gladiator, audio.currentTime + 0.05); }
+  else if (k === "weather") airTrial = performance.now() + 1500;
+  else { fireSwing(); sound(300, 520, 0.2, "square", 0.05); }
+}
+function buildOptions() {
+  for (const k in VOLUMES) {
+    const row = document.createElement("label"); row.className = "volume";
+    row.innerHTML = `<span>${VOLUMES[k]}</span><input type="range" min="0" max="100" step="5"><output></output>`;
+    const input = row.querySelector("input");
+    input.addEventListener("input", () => { muted = false; setVolume(k, +input.value); showOptions(); });
+    input.addEventListener("change", () => tryVolume(k));
+    $("volumes").append(row);
+  }
+  for (const a in ACTIONS) {
+    const row = document.createElement("div"), box = document.createElement("div"), name = document.createElement("span"); row.className = "bind"; row.dataset.action = a; name.textContent = ACTIONS[a]; row.append(name, box);
+    KEYS[a].forEach((_, i) => {
+      const b = document.createElement("button"); b.addEventListener("click", () => { if (skipClick) skipClick = false; else waitFor(a, i); }); box.append(b);
+    });
+    if (a === "pause") { const fixed = document.createElement("i"); fixed.textContent = "oder Esc"; box.append(fixed); }
+    $("binds").append(row);
+  }
+  $("optionsOpen").addEventListener("click", () => openOptions(true)); $("optionsBack").addEventListener("click", () => openOptions(false));
+  $("keysReset").addEventListener("click", () => { options.keys = freshKeys(); saveOptions(); waitFor(null); $("keyInfo").textContent = "Alle Tasten sind wieder wie am Anfang."; });
+  waitFor(null);
+}
+
 // ---------- Eingabe: Finger oder Maus und Tastatur ----------
 let touching = matchMedia("(pointer: coarse)").matches; // richtet sich danach, womit zuletzt bedient wurde
-const mouse = { x: VW / 2, y: H / 2, left: false }; // im sichtbaren Ausschnitt
+const mouse = { x: VW / 2, y: H / 2 }; // im sichtbaren Ausschnitt
 function setTouching(on) { touching = on; document.body.classList.toggle("touching", on); }
 setTouching(touching);
 addEventListener("pointerdown", e => setTouching(e.pointerType === "touch"), true);
 
 // Was ein Spieler gerade steuert. Beim Gast kommt dieses Objekt über die Leitung.
 const idleInput = () => ({ move: 0, down: false, hold: false, mouse: null, stick: [0, 0], ang: null });
+const held = action => keys.has("@" + action) || options.keys[action].some(code => code && keys.has(code)); // "@left" kommt vom Stick
 function readInput() {
   return {
-    move: (keys.has("KeyD") || keys.has("ArrowRight")) - (keys.has("KeyA") || keys.has("ArrowLeft")),
-    down: keys.has("KeyS") || keys.has("ArrowDown"),
-    hold: attack.id !== null || mouse.left,
+    move: held("right") - held("left"),
+    down: held("down"),
+    hold: attack.id !== null || held("attack"),
     mouse: touching ? null : [mouse.x + cam, mouse.y],
     stick: [stick.x, stick.y],
     ang: attack.id !== null ? attack.ang : null,
@@ -817,24 +979,26 @@ function act(q, kind) {
 }
 
 // Maus und Tastatur
-const JUMP = ["Space", "KeyW", "ArrowUp"];
+function codeDown(code) { keys.add(code); for (const a of ["jump", "attack", "dash"]) if (uses(a, code)) press(a); }
+function codeUp(code) { keys.delete(code); if (uses("jump", code)) press("release"); }
 addEventListener("keydown", e => {
+  if (waiting) return catchKey(e);
+  if (!$("options").hidden) { if (e.code === "Escape") openOptions(false); return; }
   if (e.target.id === "link") return;
-  if (e.code === "KeyP" || e.code === "Escape") {
-    if (!e.repeat) { if (mode === "pause") askStart(); else askPause(); }
+  if (mode === "choose" && /^(Digit|Numpad)[123]$/.test(e.code)) return choose(offered[+e.code.slice(-1) - 1]);
+  if (uses("pause", e.code) || e.code === "Escape") {
+    e.preventDefault(); if (!e.repeat) { if (mode === "pause") askStart(); else askPause(); }
     return;
   }
-  if (e.code === "KeyM" && !e.repeat) muted = !muted;
-  if (mode === "choose" && /^(Digit|Numpad)[123]$/.test(e.code)) return choose(offered[+e.code.slice(-1) - 1]);
+  if (uses("mute", e.code) && !e.repeat) muted = !muted;
   if (mode !== "play") return;
-  if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code === "Space" || e.code.startsWith("Arrow") || (!e.ctrlKey && !e.metaKey && Object.keys(ACTIONS).some(a => uses(a, e.code)))) e.preventDefault();
   if (e.repeat) return;
-  setTouching(false); keys.add(e.code);
-  if (JUMP.includes(e.code)) press("jump");
+  setTouching(false); codeDown(e.code);
 });
-addEventListener("keyup", e => { keys.delete(e.code); if (JUMP.includes(e.code)) press("release"); });
+addEventListener("keyup", e => { if (skipUp === e.code) { skipUp = ""; e.preventDefault(); } codeUp(e.code); });
 addEventListener("mousemove", e => {
-  if (!(e.buttons & 1)) mouse.left = false; // außerhalb des Fensters losgelassen
+  [1, 4, 2, 8, 16].forEach((bit, i) => { if (!(e.buttons & bit) && keys.has("Mouse" + i)) codeUp("Mouse" + i); }); // außerhalb des Fensters losgelassen
   const r = canvas.getBoundingClientRect();
   mouse.x = (e.clientX - r.left) / r.width * VW; mouse.y = (e.clientY - r.top) / r.height * H;
 });
@@ -842,10 +1006,12 @@ addEventListener("mousemove", e => {
 canvas.addEventListener("mousedown", e => {
   if (touching || mode !== "play") return;
   e.preventDefault();
-  if (e.button === 0) { mouse.left = true; press("attack"); }
-  if (e.button === 2) press("dash");
+  const code = "Mouse" + e.button;
+  if (uses("pause", code)) return askPause();
+  if (uses("mute", code)) muted = !muted;
+  codeDown(code);
 });
-addEventListener("mouseup", e => { if (e.button === 0) mouse.left = false; });
+addEventListener("mouseup", e => { if (e.button > 2) e.preventDefault(); codeUp("Mouse" + e.button); });
 
 // Touch: jeder Finger wird über seine Nummer (id) verfolgt, damit Stick und Knöpfe gleichzeitig gehen
 const REACH = 46; // so weit lässt sich der Stick ziehen, in Pixeln
@@ -858,15 +1024,15 @@ function moveStick(e) {
   stick.x = dx * k / REACH; stick.y = dy * k / REACH;
   knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   keys.clear();
-  if (Math.abs(stick.x) > 0.28) keys.add(stick.x > 0 ? "KeyD" : "KeyA");
-  if (stick.y > 0.7 && Math.abs(stick.x) < 0.6) keys.add("KeyS");
+  if (Math.abs(stick.x) > 0.28) keys.add(stick.x > 0 ? "@right" : "@left");
+  if (stick.y > 0.7 && Math.abs(stick.x) < 0.6) keys.add("@down");
 }
 function releaseStick() {
   stick.id = null; stick.x = stick.y = 0; keys.clear();
   knob.style.transform = base.style.cssText = "";
 }
 function releaseTouch() {
-  releaseStick(); attack.id = null; mouse.left = false;
+  releaseStick(); attack.id = null;
   for (const b of $("touch").querySelectorAll("button")) b.classList.remove("down");
 }
 // Der Stick entsteht dort, wo der Daumen aufsetzt
@@ -921,7 +1087,7 @@ function aimAttack() {
 
 for (const type of ["contextmenu", "gesturestart", "dblclick"]) addEventListener(type, e => e.preventDefault());
 // iPhones vergrößern sonst trotz allem beim schnellen Tippen
-addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+addEventListener("touchmove", e => { if (e.target.type !== "range") e.preventDefault(); }, { passive: false }); // Regler müssen sich ziehen lassen
 addEventListener("blur", releaseTouch);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { releaseTouch(); if (role === "guest") send({ k: "in", in: idleInput(), c: counts }); if (role !== "guest" || present() < 3) askPause(); /* ab drei Spielern geht es ohne den Gast weiter */ audio?.suspend(); } else audio?.resume();
@@ -935,6 +1101,7 @@ const HEART = '<svg viewBox="0 0 24 24" class="CLASS"><path d="M12 21 2.500 11.5
 const heartRow = q => Array.from({ length: clamp(q.maxHp | 0, 0, 30) }, (_, i) => HEART.replace("CLASS", i >= q.hp ? "lost" : i < HEROES[q.kind].hp ? "" : "extra")).join("");
 let hudKey = "";
 function updateHud() {
+  if (!$("options").hidden && (mode === "play" || mode === "choose")) openOptions(false); // jemand anderes hat den Kampf gestartet
   const showTouch = mode === "play" && touching, mates = players.filter(q => q.who !== me && !q.gone);
   if ($("touch").hidden === showTouch) $("touch").hidden = !showTouch;
   const picking = !overlay.hidden && (mode === "menu" || mode === "over") && !!(role || invited());
@@ -1119,15 +1286,15 @@ const STRIKE_WAIT = 1;
 let airNoise = null;
 function weatherSound() { // Regen und Wind als leises Rauschen im Hintergrund
   if (!audio) return;
-  const spec = weather && mode === "play" && !muted && WEATHER[weather.id].noise, t = audio.currentTime;
+  const test = performance.now() < airTrial, spec = !muted && (test ? WEATHER.monsoon.noise : weather && mode === "play" && WEATHER[weather.id].noise), t = audio.currentTime;
   if (spec && !airNoise) {
     const b = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = audio.createBufferSource(), flt = audio.createBiquadFilter(), v = audio.createGain();
-    n.buffer = b; n.loop = true; v.gain.value = 0; n.connect(flt).connect(v).connect(audio.destination); n.start(); airNoise = { flt, v };
+    n.buffer = b; n.loop = true; v.gain.value = 0; n.connect(flt).connect(v).connect(out(audio, "weather")); n.start(); airNoise = { flt, v };
   }
   if (!airNoise) return;
   if (spec) { airNoise.flt.type = spec[0]; airNoise.flt.frequency.setTargetAtTime(spec[1] * (1 + 0.3 * Math.sin(time * 0.9) + 0.15 * Math.sin(time * 2.3)), t, 0.2); }
-  airNoise.v.gain.setTargetAtTime(spec ? spec[2] * weatherPower() : 0, t, 0.25);
+  airNoise.v.gain.setTargetAtTime(spec ? spec[2] * (test ? 1 : weatherPower()) : 0, t, 0.25);
 }
 setInterval(weatherSound, 120);
 
@@ -3057,10 +3224,11 @@ itemFx = relay("itemFx", itemFx); fanfare = relay("fanfare", fanfare);
   iceForm = relay("iceForm", () => plain.iceForm()); iceSwing = relay("iceSwing", () => plain.iceSwing());
 }
 itemTrails = quiet(itemTrails); // läuft auf beiden Geräten selbst
+tryVolume = quiet(tryVolume); // die Klangprobe hört nur, wer am Regler zieht
 
 // ----- Menü -----
 function initAudio() {
-  if (!audio) { try { audio = new AudioContext(); } catch {} }
+  if (!audio) { try { audio = new AudioContext(); makeMixer(); } catch {} }
   if (audio && audio.state !== "running") audio.resume();
 }
 function lobby(title, info, button, busy = false) {
@@ -3280,7 +3448,7 @@ function frame(t) {
   draw();
   requestAnimationFrame(frame);
 }
-reset(); buildHeroes(); firstScreen();
+reset(); buildHeroes(); buildOptions(); firstScreen();
 if (location.hash === "#neu") { // kommt vom Knopf "Zu zweit spielen": Einladung sofort erstellen
   lobby("Arena", "Einladung wird erstellt ...", "Bitte warten", true);
   const since = now(), wait = setInterval(() => { if (typeof Peer !== "undefined" || now() - since > 10) { clearInterval(wait); host(); } }, 100);
