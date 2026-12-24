@@ -601,7 +601,7 @@ const wanted = () => VW + GROW * (Math.max(1, present()) - 1); // passende Breit
 // Schwierigkeit: mehr Spieler und spätere Wellen machen die Gegner zäher, schneller und zahlreicher
 const crowd = k => 1 + k * (Math.max(1, present()) - 1);
 const veteran = () => 1 + 0.06 * (wave - 1);             // Leben: +6 % je Welle
-const quick = () => Math.min(1 + 0.015 * (wave - 1), 1.5); // Tempo: +1,5 % je Welle, höchstens +50 %
+const quick = () => Math.min(1.15 + 0.015 * (wave - 1), 1.5); // Tempo: von Anfang an +15 %, dazu 1,5 % je Welle, höchstens +50 %
 
 // ---------- Charaktere: jeder bekommt in Welle 5 sein eigenes Schwert ----------
 // hp: Herzen, pace: Lauftempo, dmg: Schaden ohne und mit eigenem Schwert, ram: Schaden beim Dash
@@ -1319,19 +1319,19 @@ function moveBody(b, dt) {
 
 // ---------- Gegner ----------
 const TYPES = {
-  walker: { w: 42, h: 38, hp: 2, pts: 10, cost: 1, color: "#1f7a78" },
-  flyer:  { w: 40, h: 34, hp: 2, pts: 20, cost: 2, color: "#6b3fa0" },
-  brute:  { w: 72, h: 76, hp: 7, pts: 50, cost: 4, color: "#24507a" },
+  walker: { w: 42, h: 38, hp: 5, pts: 20, cost: 1, color: "#1f7a78" },
+  flyer:  { w: 40, h: 34, hp: 5, pts: 40, cost: 2, color: "#6b3fa0" },
+  brute:  { w: 72, h: 76, hp: 18, pts: 100, cost: 4, color: "#24507a" },
   // Auf den anderen Karten treten andere Monster auf. base: wessen Rolle sie übernehmen, dazu kommt ein eigener Angriff
-  penguin:  { base: "walker", w: 38, h: 46, hp: 2, pts: 10, cost: 1, color: "#27345f" },  // rutscht auf dem Bauch
-  wraith:   { base: "flyer",  w: 40, h: 40, hp: 2, pts: 20, cost: 2, color: "#3a6fb5" },  // schießt Eiszapfen
-  yeti:     { base: "brute",  w: 74, h: 82, hp: 7, pts: 50, cost: 4, color: "#7fa3cf" },  // wirft Schneebälle
-  scorpion: { base: "walker", w: 50, h: 30, hp: 2, pts: 10, cost: 1, color: "#8f2d1c" },  // springt weit
-  vulture:  { base: "flyer",  w: 46, h: 36, hp: 2, pts: 20, cost: 2, color: "#4b2a3c" },  // stürzt sich herab
-  golem:    { base: "brute",  w: 76, h: 80, hp: 7, pts: 50, cost: 4, color: "#96602f" },  // ruft Sandsäulen
-  frog:      { base: "walker", w: 44, h: 34, hp: 2, pts: 10, cost: 1, color: "#5aad2c" },  // hüpft und schnappt mit der Zunge
-  mosquito:  { base: "flyer",  w: 38, h: 34, hp: 2, pts: 20, cost: 2, color: "#5a3340" },  // sticht dreimal hintereinander zu
-  crocodile: { base: "brute",  w: 104, h: 48, hp: 7, pts: 50, cost: 4, color: "#4b6b2c" }, // schleudert Schlamm
+  penguin:  { base: "walker", w: 38, h: 46, hp: 5, pts: 20, cost: 1, color: "#27345f" },  // rutscht auf dem Bauch
+  wraith:   { base: "flyer",  w: 40, h: 40, hp: 5, pts: 40, cost: 2, color: "#3a6fb5" },  // schießt Eiszapfen
+  yeti:     { base: "brute",  w: 74, h: 82, hp: 18, pts: 100, cost: 4, color: "#7fa3cf" },  // wirft einen Schneeball
+  scorpion: { base: "walker", w: 50, h: 30, hp: 5, pts: 20, cost: 1, color: "#8f2d1c" },  // springt weit
+  vulture:  { base: "flyer",  w: 46, h: 36, hp: 5, pts: 40, cost: 2, color: "#4b2a3c" },  // stürzt sich herab
+  golem:    { base: "brute",  w: 76, h: 80, hp: 18, pts: 100, cost: 4, color: "#96602f" },  // ruft eine Sandsäule
+  frog:      { base: "walker", w: 44, h: 34, hp: 5, pts: 20, cost: 1, color: "#5aad2c" },  // hüpft und schnappt mit der Zunge
+  mosquito:  { base: "flyer",  w: 38, h: 34, hp: 5, pts: 40, cost: 2, color: "#5a3340" },  // sticht dreimal hintereinander zu
+  crocodile: { base: "brute",  w: 104, h: 48, hp: 18, pts: 100, cost: 4, color: "#4b6b2c" }, // schleudert Schlamm
   decoy: { w: 84, h: 118, hp: 4, pts: 0, cost: 0, color: "#7ddc3f" }, // Trugbild der Hexe
   witch: { boss: true, name: "Sumpfhexe", rageText: "Die Hexe kocht vor Wut!", bar: "#8ed43f", w: 84, h: 118, hp: CFG.witchHp, pts: 1800, cost: 0, color: "#4a2566", spark: "#b8f05a" },
   gladiator: { boss: true, name: "Gladiator", rageText: "Der Gladiator rast!", bar: "#f2b134", w: 70, h: 112, hp: CFG.gladiatorHp, pts: 500, cost: 0, color: "#39415e", spark: "#f2c14e" },
@@ -1398,7 +1398,7 @@ function spawnWave() {
     return;
   }
   // Mit jeder Welle kommen mehr Gegner in kürzerem Abstand, und die schweren werden häufiger
-  let budget = (2 + wave * 2.3 + wave * wave * 0.03) * crowd(0.25), delay = 0.5;
+  let budget = (2 + wave * 2.3 + wave * wave * 0.03) / 2 * crowd(0.25), delay = 0.5; // wenige, dafür starke Monster
   while (budget > 0) {
     const pool = ["walker", "walker"];
     if (wave >= 2 && budget >= 2) pool.push("flyer");
@@ -1711,6 +1711,7 @@ function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift (oder eine eigene F
     }
   } else if (!soft) { kick(4, 0.035); sound(420, 160, 0.09); }
 }
+const mayShoot = e => !(e.shot?.life > 0 && !e.shot.mine); // jedes normale Monster hat höchstens ein Geschoss in der Luft
 const roleOf = e => e.base || e.type, SLIDE = 0.85; // so lange rutscht der Pinguin
 function updateEnemy(e, dt) {
   e.flash -= dt; e.stun -= dt; e.phase += dt;
@@ -1739,10 +1740,10 @@ function updateEnemy(e, dt) {
       e.face = dir; e.t -= dt;
       if (e.t <= 0 && (e.type === "vulture" || e.type === "mosquito")) {
         if (Math.abs(dx) < 560) { e.state = "windup"; e.t = 0.5; e.volleys = 3; sound(500, 900, 0.3, "triangle", 0.05); } else e.t = 0.3;
-      } else if (e.t <= 0) {
+      } else if (e.t <= 0 && mayShoot(e)) {
         e.t = rand(1.9, 2.8) / quick();
         const a = Math.atan2(p.y - 27 - cy, dx), v = 330 * quick();
-        shots.push({ x: e.x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 9, mine: false, life: 5, ...(e.type === "wraith" && { ice: true, small: true }) });
+        shots.push({ x: e.x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 9, mine: false, life: 5, ...(e.type === "wraith" && { ice: true, small: true }) }); e.shot = shots[shots.length - 1];
         sound(700, 300, 0.14, "triangle", 0.05);
       }
     }
@@ -1799,16 +1800,17 @@ function updateEnemy(e, dt) {
         e.vx = approach(e.vx, 0, 900 * dt);
         if (e.t <= 0) {
           e.state = "charge"; e.t = 0.9;
-          if (e.base && (e.step = 1 - (e.step || 0))) { // Yeti und Golem greifen abwechselnd aus der Ferne an und stürmen los
+          if (e.base && (e.step = 1 - (e.step || 0)) && mayShoot(e)) { // Yeti und Golem greifen abwechselnd aus der Ferne an und stürmen los
             e.state = "rest"; e.t = 1;
-            if (e.type === "crocodile") { // Schwanzschlag schleudert drei Schlammklumpen im Bogen
-              for (const d of [-130, 0, 130]) lob(e.x - e.face * 30, e.y - 50, p.x + d, p.y - 20, 0.85, { mud: true, goo: "#6b4a2c" });
+            if (e.type === "crocodile") { // Schwanzschlag schleudert einen Schlammklumpen im Bogen
+              lob(e.x - e.face * 30, e.y - 50, p.x, p.y - 20, 0.85, { mud: true, goo: "#6b4a2c" });
               sound(200, 70, 0.25, "sawtooth", 0.07);
             } else if (e.type === "yeti") {
               const a = Math.atan2(p.y - 27 - cy, dx), v = 400 * quick();
-              for (const d of [-0.22, 0, 0.22]) shots.push({ x: e.x + e.face * 30, y: cy - 10, vx: Math.cos(a + d) * v, vy: Math.sin(a + d) * v, r: 12, mine: false, life: 4, snow: true });
+              shots.push({ x: e.x + e.face * 30, y: cy - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 12, mine: false, life: 4, snow: true });
               sound(260, 90, 0.2, "triangle", 0.09);
-            } else { pillar(p.x); pillar(p.x + dir * 150); kick(6); sound(70, 40, 0.4, "square", 0.06); }
+            } else { pillar(p.x); kick(6); sound(70, 40, 0.4, "square", 0.06); }
+            e.shot = shots[shots.length - 1];
           }
         }
       } else if (e.state === "charge") {
@@ -3364,7 +3366,7 @@ function fromGuest(m, seat) {
   else if (m.k === "pick") pick(seat.who, m.i);
 }
 // Um Daten zu sparen, geht nur über die Leitung, was vom Normalwert abweicht und was ein Gast zum Zeichnen braucht
-const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "step", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT", "licked", "drip"]; // innere Werte der Gegner
+const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "step", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT", "licked", "drip", "shot"]; // innere Werte der Gegner
 const PRIVATE = ["guardT", "wardT", "gift", "drain", "leech", "glow", "surge", "combo", "scarf", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
 const slim = q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)));
 const BLANK = { ...slim(newPlayer(0, 0, 0)), gone: true }; // bei allen Geräten gleich, egal wer welchen Charakter gewählt hat
