@@ -684,17 +684,17 @@ addEventListener("keydown", e => {
 });
 addEventListener("keyup", e => { keys.delete(e.code); if (JUMP.includes(e.code)) press("release"); });
 addEventListener("mousemove", e => {
+  if (!(e.buttons & 1)) mouse.left = false; // außerhalb des Fensters losgelassen
   const r = canvas.getBoundingClientRect();
   mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H;
 });
-canvas.addEventListener("pointerdown", e => {
-  if (e.pointerType === "touch" || mode !== "play") return;
+// Bewusst mousedown: preventDefault bei pointerdown würde mouseup unterdrücken, und die Taste bliebe "gedrückt"
+canvas.addEventListener("mousedown", e => {
+  if (touching || mode !== "play") return;
   e.preventDefault();
   if (e.button === 0) { mouse.left = true; press("attack"); }
   if (e.button === 2) press("dash");
 });
-// Zweite Maustaste bei schon gedrückter erster meldet der Browser nur als mousedown
-canvas.addEventListener("mousedown", e => { if (!touching && e.button === 2 && mouse.left) press("dash"); });
 addEventListener("mouseup", e => { if (e.button === 0) mouse.left = false; });
 
 // Touch: jeder Finger wird über seine Nummer (id) verfolgt, damit Stick und Knöpfe gleichzeitig gehen
