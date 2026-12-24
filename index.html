@@ -1066,6 +1066,13 @@ const TYPES = {
   walker: { w: 42, h: 38, hp: 2, pts: 10, cost: 1, color: "#1f7a78" },
   flyer:  { w: 40, h: 34, hp: 2, pts: 20, cost: 2, color: "#6b3fa0" },
   brute:  { w: 72, h: 76, hp: 7, pts: 50, cost: 4, color: "#24507a" },
+  // Auf den anderen Karten treten andere Monster auf. base: wessen Rolle sie übernehmen, dazu kommt ein eigener Angriff
+  penguin:  { base: "walker", w: 38, h: 46, hp: 2, pts: 10, cost: 1, color: "#27345f" },  // rutscht auf dem Bauch
+  wraith:   { base: "flyer",  w: 40, h: 40, hp: 2, pts: 20, cost: 2, color: "#3a6fb5" },  // schießt Eiszapfen
+  yeti:     { base: "brute",  w: 74, h: 82, hp: 7, pts: 50, cost: 4, color: "#7fa3cf" },  // wirft Schneebälle
+  scorpion: { base: "walker", w: 50, h: 30, hp: 2, pts: 10, cost: 1, color: "#8f2d1c" },  // springt weit
+  vulture:  { base: "flyer",  w: 46, h: 36, hp: 2, pts: 20, cost: 2, color: "#4b2a3c" },  // stürzt sich herab
+  golem:    { base: "brute",  w: 76, h: 80, hp: 7, pts: 50, cost: 4, color: "#96602f" },  // ruft Sandsäulen
   gladiator: { boss: true, name: "Gladiator", rageText: "Der Gladiator rast!", bar: "#f2b134", w: 70, h: 112, hp: CFG.gladiatorHp, pts: 500, cost: 0, color: "#39415e", spark: "#f2c14e" },
   mummy: { w: 38, h: 60, hp: 3, pts: 20, cost: 2, color: "#d9c39a" }, // ruft nur der Pharao
   pharaoh: { boss: true, name: "Pharao", rageText: "Der Fluch des Pharaos!", bar: "#f2b632", w: 84, h: 150, hp: CFG.pharaohHp, pts: 1200, cost: 0, color: "#1d4f9c", spark: "#ffe08a" },
@@ -1137,7 +1144,7 @@ function spawnWave() {
     if (wave >= 4 && budget >= 4) pool.push("brute");
     if (wave >= 12 && budget >= 4) pool.push("flyer", "brute");
     if (wave >= 22 && budget >= 4) pool.push("brute");
-    const type = pool[Math.floor(Math.random() * pool.length)];
+    const base = pool[Math.floor(Math.random() * pool.length)], type = MAP.monsters?.[base] || base;
     budget -= TYPES[type].cost;
     // In Reichweite irgendeines Spielers, aber niemandem direkt auf den Kopf
     const team = active(), who = team[Math.floor(Math.random() * team.length)] || p;
@@ -1146,7 +1153,7 @@ function spawnWave() {
       const tx = rand(Math.max(100, who.x - 850), Math.min(W - 100, who.x + 850)), free = Math.min(...team.map(q => Math.abs(q.x - tx)));
       if (free > room) { room = free; x = tx; }
     }
-    spawns.push({ type, x, y: type === "flyer" ? rand(130, 260) : FLOOR, t: delay + 0.8, warn: 0.8 });
+    spawns.push({ type, x, y: base === "flyer" ? rand(130, 260) : FLOOR, t: delay + 0.8, warn: 0.8 });
     delay += Math.max(0.22, 0.9 - wave * 0.05) / crowd(0.25);
   }
 }
@@ -1330,7 +1337,7 @@ function touchesPlayer(s) {
 function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift (oder eine eigene Farbe), ohne Rückstoß und Wackeln
   if (e.hp <= 0) return;
   e.hp -= dmg; e.flash = 0.1;
-  const k = e.boss ? 0 : e.type === "brute" ? 0.25 : 1;
+  const k = e.boss ? 0 : roleOf(e) === "brute" ? 0.25 : 1;
   if (k && !soft) e.vx = Math.cos(ang) * force * k;
   if (k === 1 && !soft) { e.vy = Math.sin(ang) * force * 0.5 - 140; e.stun = 0.22; }
   burst(e.x, e.y - e.h / 2, soft === true ? SPARKS.poison[1] : soft || "#fff1da", 7);
@@ -1352,42 +1359,74 @@ function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift (oder eine eigene F
     }
   } else if (!soft) { kick(4, 0.035); sound(420, 160, 0.09); }
 }
+const roleOf = e => e.base || e.type;
 function updateEnemy(e, dt) {
   e.flash -= dt; e.stun -= dt; e.phase += dt;
   const dx = p.x - e.x, dir = Math.sign(dx) || 1, cy = e.y - e.h / 2;
   if (e.type === "frost") updateFrost(e, dt);
   else if (e.type === "gladiator") updateGladiator(e, dt);
   else if (e.type === "pharaoh") updatePharaoh(e, dt);
-  else if (e.type === "flyer") {
-    if (e.stun <= 0) {
+  else if (roleOf(e) === "flyer") {
+    if (e.stun > 0) { if (e.state !== "move") { e.state = "move"; e.t = 1.2; } } // ein Treffer bricht den Sturzflug ab
+    else if (e.state === "windup") { // Geier: kurz in der Luft stehen, dann auf den Spieler herabstürzen
+      e.vx = approach(e.vx, 0, 900 * dt); e.vy = approach(e.vy, -60, 600 * dt); e.face = dir;
+      if ((e.t -= dt) <= 0) {
+        const a = Math.atan2(p.y - 27 - cy, dx), v = 640 * quick();
+        e.vx = Math.cos(a) * v; e.vy = Math.sin(a) * v; e.state = "dive"; e.t = 0.8; sound(1100, 300, 0.4, "sawtooth", 0.04);
+      }
+    } else if (e.state === "dive") {
+      if ((e.t -= dt) <= 0 || e.y >= FLOOR - 2) { e.state = "move"; e.t = rand(1.9, 2.8) / quick(); }
+    } else {
       const tx = p.x + Math.sin(e.phase * 0.8) * 260, ty = clamp(p.y - 230, 110, 420) + Math.sin(e.phase * 3) * 20;
       e.vx = approach(e.vx, clamp((tx - e.x) * 1.5, -170 * quick(), 170 * quick()), 600 * dt);
       e.vy = approach(e.vy, clamp((ty - e.y) * 1.5, -140, 140), 600 * dt);
       e.face = dir; e.t -= dt;
-      if (e.t <= 0) {
+      if (e.t <= 0 && e.type === "vulture") {
+        if (Math.abs(dx) < 560) { e.state = "windup"; e.t = 0.5; sound(500, 900, 0.3, "triangle", 0.05); } else e.t = 0.3;
+      } else if (e.t <= 0) {
         e.t = rand(1.9, 2.8) / quick();
         const a = Math.atan2(p.y - 27 - cy, dx), v = 330 * quick();
-        shots.push({ x: e.x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 9, mine: false, life: 5 });
+        shots.push({ x: e.x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 9, mine: false, life: 5, ...(e.type === "wraith" && { ice: true, small: true }) });
         sound(700, 300, 0.14, "triangle", 0.05);
       }
     }
     e.x = clamp(e.x + e.vx * dt, LEFT + 20, RIGHT - 20);
     e.y = clamp(e.y + e.vy * dt, 60, FLOOR);
   } else {
-    if ((e.type === "walker" || e.type === "mummy") && e.stun <= 0) {
+    if (e.state === "slide" && e.stun <= 0) { // Pinguin rutscht
+      e.vx = e.face * 440 * quick(); e.t -= dt;
+      if (e.t <= 0 || e.wall) { e.state = "move"; e.t = rand(1.2, 2.4); }
+    } else if ((roleOf(e) === "walker" || e.type === "mummy") && e.stun <= 0) {
       e.face = dir;
       const sp = e.type === "mummy" ? 115 : Math.min(130 + wave * 6, 290);
       e.vx = approach(e.vx, dir * sp, (e.grounded ? 900 : 300) * dt);
       e.t -= dt;
-      if (e.t <= 0 && e.grounded) { e.vy = p.y < e.y - 60 ? -880 : -480; e.t = rand(1.2, 2.4); }
-    } else if (e.type === "brute") {
+      const level = Math.abs(p.y - e.y) < 70 && Math.abs(dx) < 560;
+      if (e.t <= 0 && e.grounded) {
+        if (e.type === "penguin" && level) { e.state = "slide"; e.t = 0.75; sound(700, 260, 0.35, "triangle", 0.05); }
+        else {
+          e.vy = p.y < e.y - 60 ? -880 : -480; e.t = rand(1.2, 2.4);
+          if (e.type === "scorpion" && level) { e.vx = dir * 520 * quick(); sound(240, 700, 0.14, "triangle", 0.05); } // weiter Satz nach vorn
+        }
+      }
+    } else if (roleOf(e) === "brute") {
       e.t -= dt;
       if (e.state === "move") {
         e.face = dir; e.vx = approach(e.vx, dir * 75 * quick(), 700 * dt);
         if (e.t <= 0 && Math.abs(dx) < 620) { e.state = "windup"; e.t = 0.65 / quick(); sound(90, 180, 0.5, "sawtooth", 0.05); }
       } else if (e.state === "windup") {
         e.vx = approach(e.vx, 0, 900 * dt);
-        if (e.t <= 0) { e.state = "charge"; e.t = 0.9; }
+        if (e.t <= 0) {
+          e.state = "charge"; e.t = 0.9;
+          if (e.base && (e.step = 1 - (e.step || 0))) { // Yeti und Golem greifen abwechselnd aus der Ferne an und stürmen los
+            e.state = "rest"; e.t = 1;
+            if (e.type === "yeti") {
+              const a = Math.atan2(p.y - 27 - cy, dx), v = 400 * quick();
+              for (const d of [-0.22, 0, 0.22]) shots.push({ x: e.x + e.face * 30, y: cy - 10, vx: Math.cos(a + d) * v, vy: Math.sin(a + d) * v, r: 12, mine: false, life: 4, snow: true });
+              sound(260, 90, 0.2, "triangle", 0.09);
+            } else { pillar(p.x); pillar(p.x + dir * 150); kick(6); sound(70, 40, 0.4, "square", 0.06); }
+          }
+        }
       } else if (e.state === "charge") {
         e.vx = e.face * 640 * quick();
         if (e.t <= 0 || e.wall) {
@@ -1679,7 +1718,7 @@ function update(dt) {
     } else for (const q of active()) as(q, () => {
       if (s.life > 0 && p.dash <= 0 && p.inv <= 0 && touchesPlayer(s)) { hurtPlayer(s.x); if (!s.fixed) s.life = 0; }
     });
-    if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < 0) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) burst(s.x, s.y, s.ice ? "#d8f6ff" : "#ff8a3c", s.ice ? 9 : 5, s.ice ? 240 : 150); s.life = 0; }
+    if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < 0) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) { const cold = s.ice || s.snow; burst(s.x, s.y, cold ? "#d8f6ff" : "#ff8a3c", cold ? 9 : 5, cold ? 240 : 150); } s.life = 0; }
   }
   shots = shots.filter(s => s.life > 0);
   enemies = enemies.filter(e => e.hp > 0);
@@ -1770,12 +1809,12 @@ const MAPS = [
     platforms: [{ x: 170, y: 490, w: 240 }, { x: 870, y: 490, w: 240 }, { x: 500, y: 355, w: 280 }],
   },
   {
-    name: "Ewiges Eis", boss: "frost", sky: skyIce, paint: paintIce, period: 810,
+    name: "Ewiges Eis", boss: "frost", monsters: { walker: "penguin", flyer: "wraith", brute: "yeti" }, sky: skyIce, paint: paintIce, period: 810,
     ground: "#34487a", top: "#ffffff", wall: "#2b3b68", joint: "#4a63a0", dust: "#ffffff", slash: "#2b3a7a", ice: true,
     platforms: [{ x: 130, y: 370, w: 210 }, { x: 940, y: 370, w: 210 }, { x: 460, y: 500, w: 360 }],
   },
   {
-    name: "Tal der Pyramiden", boss: "pharaoh", sky: skyDesert, paint: paintDesert, period: 760,
+    name: "Tal der Pyramiden", boss: "pharaoh", monsters: { walker: "scorpion", flyer: "vulture", brute: "golem" }, sky: skyDesert, paint: paintDesert, period: 760,
     ground: "#7b4a2b", top: "#ffe3a0", wall: "#5f3620", joint: "#8a5a36", dust: "#e8c98a", slash: "#ffffff",
     platforms: [{ x: 150, y: 400, w: 220 }, { x: 910, y: 400, w: 220 }, { x: 470, y: 480, w: 340 }],
   },
@@ -2046,6 +2085,73 @@ function drawBossBar(e) {
   g.fillStyle = e.rage ? "#ff5a4a" : e.bar; g.fillRect(x, y, w * Math.max(0, e.hp) / e.max, h);
   g.fillStyle = "#24152b"; g.fillRect(x + w / 2 - 1, y, 2, h);
 }
+// ---------- Monster der Eis- und der Wüstenkarte ---------- c() färbt bei Treffern weiß
+const CREATURES = {
+  penguin(e, c) {
+    const dark = c(e.color), white = c("#f4fbff"), orange = c("#ff9a2e"), slide = e.state === "slide", s = slide ? 0 : Math.sin(e.phase * 11);
+    if (slide) { g.translate(-4, -16); g.rotate(1.35); g.translate(0, 24); }
+    else if (e.t < 0.3) g.scale(1.1, 0.86); // duckt sich vor dem Rutschen
+    g.rotate(s * 0.09);
+    poly(orange, -14, 0, -2, 0, -4, -7 + s * 3, -11, -7 + s * 3); poly(orange, 1, 0, 14, 0, 11, -7 - s * 3, 4, -7 - s * 3);
+    g.fillStyle = dark; g.beginPath(); g.ellipse(0, -24, 18, 21, 0, 0, 7); g.fill(); g.beginPath(); g.arc(1, -39, 12, 0, 7); g.fill();
+    g.fillStyle = white; g.beginPath(); g.ellipse(5, -20, 12, 16, 0, 0, 7); g.fill(); g.beginPath(); g.arc(7, -39, 7.5, 0, 7); g.fill();
+    poly(dark, -13, -33, -24 - s * 3, -16 - (slide ? 12 : 0), -13, -17); poly(orange, 11, -40, 24, -36, 11, -32);
+    poly(dark, 1, -47, 14, -42, 13, -39, 1, -42); g.fillStyle = "#d8343f"; g.fillRect(7, -41, 4, 4);
+  },
+  wraith(e, c) {
+    const f = Math.sin(e.phase * 5) * 4, main = c(e.color), light = c("#a9dcf7"), pale = c("#f2fcff");
+    poly(main, -17, -28, -6, -46, 8, -46, 18, -28, 17, -8, 10, 2 + f, 5, -7, -2, 8 - f, -8, -6, -16, 3 + f, -18, -10);
+    poly(light, -11, -27, -3, -40, 6, -40, 13, -27, 11, -12, -10, -12);
+    for (let i = 0; i < 3; i++) { const a = e.phase * 2 + i * 2.1, x = Math.cos(a) * 30, y = -20 + Math.sin(a) * 13; poly(main, x, y - 11, x + 6, y, x, y + 11, x - 6, y); poly(pale, x, y - 6, x + 3, y, x, y + 6, x - 3, y); }
+    const eye = e.t < 0.4 ? "#ff5a4a" : "#1b2a5c"; poly(eye, -4, -31, 4, -27, 3, -22, -4, -24); poly(eye, 14, -31, 7, -27, 8, -22, 13, -24);
+  },
+  yeti(e, c) {
+    const fur = c("#f1f7ff"), shade = c(e.state === "windup" ? "#e2a3a3" : "#b9cfe8"), skin = c("#4d6fa8"), line = c("#2b3b68"), up = e.state === "windup" ? -72 : 0, s = Math.sin(e.phase * 6) * 4 * (Math.abs(e.vx) > 10 ? 1 : 0);
+    const shaggy = (color, grow) => { // zotteliger Umriss
+      const pts = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.86 + 1.28 * i / 20), r = (i % 2 ? 1 : 0.9) + grow; pts.push(Math.cos(a) * 36 * r, -40 + Math.sin(a) * 42 * r); }
+      poly(color, ...pts, 26 + grow * 30, -8, -26 - grow * 30, -8);
+    };
+    for (const x of [-18, 16]) { poly(line, x - 13, -14, x + 13, -14, x + 16, 1, x - 13, 1); poly(shade, x - 10, -14, x + 10, -14, x + 12, -2, x - 10, -2); }
+    shaggy(line, 0.09); shaggy(fur, 0); poly(shade, -30, -36, -12, -20, 8, -24, 24, -12, 24, -8, -26, -8);
+    for (const [x, k] of [[-31, -1], [33, 1]]) { poly(line, x - 11, -56, x + 11, -56, x + 13 + s * k, -18 + up, x - 11 + s * k, -18 + up); poly(fur, x - 7, -54, x + 7, -54, x + 9 + s * k, -22 + up, x - 7 + s * k, -22 + up); poly(skin, x - 7 + s * k, -24 + up, x + 9 + s * k, -24 + up, x + 6 + s * k, -14 + up, x - 5 + s * k, -14 + up); }
+    poly(line, -12, -76, -27, -84, -28, -98, -18, -88, -4, -80); poly(line, 18, -76, 32, -84, 34, -98, 23, -88, 10, -80);
+    g.fillStyle = skin; g.beginPath(); g.roundRect(-4, -68, 32, 26, 9); g.fill();
+    poly(line, -3, -65, 11, -59, 11, -55, -3, -60); poly(line, 27, -65, 15, -59, 15, -55, 27, -60); g.fillStyle = "#ffe27a"; g.fillRect(4, -58, 5, 5); g.fillRect(18, -58, 5, 5);
+    poly("#fff", 3, -48, 8, -48, 5.5, -40); poly("#fff", 18, -48, 23, -48, 20.5, -40);
+  },
+  scorpion(e, c) {
+    const main = c(e.color), light = c("#d8603a"), s = Math.sin(e.phase * 18) * 4, cock = e.t < 0.35 ? 8 : 0;
+    g.strokeStyle = main; g.lineWidth = 4; g.lineCap = "round"; g.beginPath();
+    for (let i = 0; i < 4; i++) { const x = -13 + i * 8, k = i % 2 ? s : -s; g.moveTo(x, -10); g.lineTo(x - 6 + k * 0.5, -14); g.lineTo(x - 9 + k, 0); } g.stroke();
+    // Schwanz biegt sich über den Rücken nach vorn
+    let x = -18, y = -13; g.fillStyle = main;
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x, y, 7 - i * 0.5, 0, 7); g.fill(); const a = -2.3 + i * 0.48; x += Math.cos(a) * 9 - cock * 0.1; y += Math.sin(a) * 9; }
+    poly(c("#ffd24a"), x - 4, y - 5, x + 15, y + 5, x - 1, y + 6);
+    g.fillStyle = main; g.beginPath(); g.ellipse(-2, -12, 21, 9, 0, 0, 7); g.fill(); for (let i = 0; i < 3; i++) poly(light, -14 + i * 9, -18, -9 + i * 9, -19, -9 + i * 9, -9, -14 + i * 9, -9);
+    g.strokeStyle = main; g.lineWidth = 5; g.beginPath(); g.moveTo(14, -11); g.lineTo(25, -17 - cock * 0.5); g.stroke();
+    poly(main, 22, -15 - cock * 0.5, 27, -27 - cock * 0.5, 41, -22 - cock * 0.5, 31, -19 - cock * 0.5, 40, -12 - cock * 0.5, 27, -9 - cock * 0.5);
+    g.fillStyle = "#ffe27a"; g.fillRect(12, -17, 4, 4); g.fillRect(6, -18, 4, 4);
+  },
+  vulture(e, c) {
+    const dive = e.state === "dive", main = c(e.state === "windup" ? "#c23b3b" : e.color), light = c("#7d4a55"), head = c("#e88f86"), f = dive ? -16 : Math.sin(e.phase * (e.state === "windup" ? 26 : 9)) * 17;
+    if (dive) g.rotate(0.6);
+    poly(main, -12, -14, -34, -8, -30, -16, -36, -20, -12, -22);
+    for (const [k, col] of [[-6, light], [2, main]]) { const t = dive ? -30 : 0; poly(col, k + 8, -22, k - 6, -28 - f * 0.6, k - 20 + t, -30 - f * 2, k - 15 + t, -21 - f * 1.4, k - 25 + t, -20 - f * 1.3, k - 14 + t * 0.6, -14 - f * 0.7, k - 10, -12); }
+    g.fillStyle = main; g.beginPath(); g.ellipse(-1, -17, 17, 11, -0.15, 0, 7); g.fill();
+    g.fillStyle = c("#f6ead0"); g.beginPath(); g.arc(13, -23, 8, 0, 7); g.fill();
+    g.fillStyle = head; g.beginPath(); g.arc(21, -30, 7.5, 0, 7); g.fill(); poly(c("#ffc23c"), 25, -34, 38, -29, 35, -21, 32, -26, 25, -26);
+    g.fillStyle = "#24152b"; g.fillRect(20, -34, 5, 4); if (!dive) poly(c("#ffc23c"), 0, -8, 4, -8, 7, 2, 2, -1, -3, 2);
+  },
+  golem(e, c) {
+    const wind = e.state === "windup", main = c(wind ? "#c23b3b" : e.color), light = c("#d49a55"), dark = c("#4f2c1b"), glow = e.state === "rest" ? "#2a7f86" : "#59f0d0", up = wind ? -26 : 0, s = Math.sin(e.phase * 5) * 3 * (Math.abs(e.vx) > 10 ? 1 : 0);
+    const block = (x, y, w, h) => { g.fillStyle = dark; g.beginPath(); g.roundRect(x - 3, y - 3, w + 6, h + 6, 6); g.fill(); g.fillStyle = main; g.fillRect(x, y, w, h); g.fillStyle = light; g.fillRect(x, y, w, 5); };
+    block(-26, -18 - Math.max(0, s), 20, 15); block(6, -18 - Math.max(0, -s), 20, 15);
+    block(-31, -62, 62, 42); block(-44, -58 + up - s, 15, 40); block(30, -58 + up + s, 15, 40); block(-9, -84, 36, 24);
+    g.fillStyle = glow; g.fillRect(3, -74, 7, 6); g.fillRect(16, -74, 7, 6);
+    g.strokeStyle = glow; g.lineWidth = 3; g.lineCap = "butt"; g.beginPath(); g.ellipse(4, -42, 13, 7, 0, 0, 7); g.moveTo(8, -42); g.arc(4, -42, 4, 0, 7); g.moveTo(4, -35); g.lineTo(-1, -26); g.moveTo(12, -37); g.lineTo(18, -30); g.stroke(); // Auge des Horus
+    g.strokeStyle = dark; g.lineWidth = 2; g.beginPath(); g.moveTo(-31, -48); g.lineTo(-20, -44); g.lineTo(-23, -34); g.moveTo(31, -28); g.lineTo(23, -32); g.stroke();
+  },
+};
 function drawEnemy(e) {
   if (e.type === "frost") return drawFrost(e);
   if (e.type === "gladiator") return drawGladiator(e);
@@ -2054,7 +2160,8 @@ function drawEnemy(e) {
   if (e.state === "windup") g.translate(Math.sin(time * 70) * 3, 0);
   const { w, h } = e;
   g.fillStyle = e.flash > 0 ? "#fff" : e.state === "windup" ? "#c23b3b" : e.color;
-  if (e.type === "walker") {
+  if (CREATURES[e.type]) CREATURES[e.type](e, col => e.flash > 0 ? "#fff" : col);
+  else if (e.type === "walker") {
     const sq = Math.sin(e.phase * 9) * 2;
     g.beginPath(); g.moveTo(-w / 2, 0); g.quadraticCurveTo(-w / 2, -h - sq, 0, -h - sq); g.quadraticCurveTo(w / 2, -h - sq, w / 2, 0); g.fill();
     g.fillStyle = "#ffe27a"; g.fillRect(1, -25, 6, 9); g.fillRect(11, -25, 6, 9);
@@ -2316,6 +2423,10 @@ function draw() {
     if (s.cloud) continue;
     if (s.ice) { drawIcicle(s); continue; }
     if (s.moon) { drawMoon(s); continue; }
+    if (s.snow) { // Schneeball des Yetis
+      for (const [color, r] of [["#2b3b68", s.r + 3], ["#c4d9f0", s.r], ["#ffffff", s.r - 4]]) { g.fillStyle = color; g.beginPath(); g.arc(s.x - (s.r - r) * 0.4, s.y - (s.r - r) * 0.4, r, 0, 7); g.fill(); }
+      continue;
+    }
     if (s.scarab) { drawScarab(s); continue; }
     if (s.pillar) { drawPillar(s); continue; }
     if (s.ray) { drawRay(s); continue; }
