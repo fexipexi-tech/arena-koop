@@ -153,6 +153,16 @@
   .mate { display: flex; align-items: center; gap: 3px; min-height: 34px; padding: 0 9px; border-radius: 8px; font-size: 14px; background: rgba(42, 22, 38, .72); border-left: 5px solid var(--who); }
   #hud { align-items: flex-start; } #hud > #mates { flex: 0 1 auto; min-width: 0; }
   .mate.down { opacity: .55; }
+  #heroes { display: flex; justify-content: center; gap: 6px; }
+  #heroes button { width: 78px; padding: 4px 0 6px; display: grid; justify-items: center; gap: 2px; font-size: 14px; background: rgba(255, 241, 218, .16); border: 3px solid transparent; border-radius: 10px; }
+  #heroes button:hover { background: rgba(255, 241, 218, .28); }
+  #heroes button.on { background: #fff1da; color: #24152b; border-color: #ffc46b; }
+  #heroes canvas { width: 66px; height: 60px; cursor: inherit; }
+  #heroText { font-size: 15px; line-height: 1.3; max-width: min(92vw, 560px); min-height: 2.6em; }
+  #heroText b { color: #ffc46b; }
+  @media (max-width: 460px) { #heroes { gap: 4px; } #heroes button { width: 65px; font-size: 13px; } #heroes canvas { width: 57px; height: 52px; } }
+  @media (max-height: 640px) { body.picking #overlay dl, body.picking #turn { display: none; } }
+  @media (max-height: 420px) { body.picking #overlay { gap: 7px; } body.picking #overlay h1 { font-size: 30px; } #heroes canvas { width: 52px; height: 47px; } #heroText { font-size: 14px; min-height: 0; } body.picking #info { font-size: 14px; } }
   .mate svg { width: 13px; height: 13px; fill: #e8444e; } .mate svg.extra { fill: #58b6e6; } .mate svg.lost { fill: rgba(255, 241, 218, .22); }
   #invite { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(92vw, 560px); }
   #link { flex: 1 1 260px; min-width: 0; min-height: 44px; padding: 0 12px; border: 2px solid #ffc46b; border-radius: 6px; background: #fff1da; color: #24152b; font: 16px "Trebuchet MS", sans-serif; user-select: text; -webkit-user-select: text; }
@@ -185,6 +195,8 @@
     <button id="copy">Link kopieren</button>
     <button id="share">Teilen</button>
   </div>
+  <div id="heroes" hidden></div>
+  <p id="heroText" hidden></p>
   <dl class="fingers">
     <dt>Links</dt><dd>Stick: laufen, nach unten durch Plattformen</dd>
     <dt>Pfeile hoch</dt><dd>Springen, in der Luft nochmal</dd>
@@ -215,7 +227,8 @@ const CFG = {
   shadeTime: 1, // so lange schützt die Schattenform nach dem Dash noch
   attackTime: 0.14, attackCooldown: 0.27, attackRange: 112, attackArc: 1.25,
   maxHp: 5, invuln: 1.0,
-  flameWave: 5, flameRange: 150, flameDamage: 2, flameTime: 0.2, // Flammen- und Eisschwert
+  flameWave: 5, flameRange: 150, flameDamage: 2, flameTime: 0.2, // gilt für alle fünf Schwerter
+  fireDamage: 3, chainRange: 280, poisonTime: 3, moonEvery: 3, moonSpeed: 950, // Besonderheiten der einzelnen Schwerter
   iceShotDamage: 3, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisschwerts, lädt so schnell wie der Dash
   bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, // alle 10 Wellen ein Boss
   musicVolume: 0.18, // Bossmusik, 0 bis 1
@@ -227,7 +240,8 @@ let W = VW, RIGHT = W - LEFT, cam = 0; // Breite der ganzen Arena, rechte Wand, 
 let PLATFORMS = [], MAP = null, backdrop = null, fade = 0; // aktuelle Karte, siehe MAPS
 
 const $ = id => document.getElementById(id);
-const canvas = $("c"), g = canvas.getContext("2d"), overlay = $("overlay");
+const canvas = $("c"), overlay = $("overlay");
+let g = canvas.getContext("2d");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const approach = (v, t, d) => v < t ? Math.min(v + d, t) : Math.max(v - d, t);
@@ -498,9 +512,41 @@ const crowd = k => 1 + k * (Math.max(1, present()) - 1);
 const veteran = () => 1 + 0.06 * (wave - 1);             // Leben: +6 % je Welle
 const quick = () => Math.min(1 + 0.015 * (wave - 1), 1.5); // Tempo: +1,5 % je Welle, höchstens +50 %
 
+// ---------- Charaktere: jeder bekommt in Welle 5 sein eigenes Schwert ----------
+const HEROES = [
+  { name: "Ignis", blade: "fire", color: "#ff7a2e", sword: "Flammenschwert", text: "Schlägt am härtesten zu: 3 statt 2 Schaden." },
+  { name: "Frost", blade: "ice", color: "#7fd0ee", sword: "Eisschwert", text: "Schießt Eiszapfen statt zu dashen." },
+  { name: "Volt", blade: "storm", color: "#ffd93b", sword: "Blitzklinge", text: "Der Blitz springt auf zwei weitere Gegner über." },
+  { name: "Viper", blade: "poison", color: "#7ddc3f", sword: "Giftklinge", text: "Vergiftet Gegner, sie verlieren 3 Sekunden lang Leben." },
+  { name: "Luna", blade: "moon", color: "#a878f0", sword: "Mondklinge", text: "Jeder dritte Schlag schleudert eine Mondsichel durch alle Gegner." },
+];
+const heroIndex = v => Number.isInteger(v) && HEROES[v] ? v : 0;
+let myHero = 0;
+try { myHero = heroIndex(+localStorage.getItem("arena-koop-hero")); } catch {}
+const kinds = Array(MAX).fill(0); kinds[0] = myHero; // Gastgeber: gewählter Charakter je Spielernummer
+function setHero(who, i) { // im laufenden Kampf gilt die neue Wahl erst ab dem nächsten Start
+  kinds[who] = heroIndex(i);
+  if (mode === "menu" || mode === "over") players[who].kind = kinds[who];
+}
+function selectHero(i) {
+  myHero = i; try { localStorage.setItem("arena-koop-hero", i); } catch {}
+  if (role === "guest") send({ k: "hero", i }); else setHero(0, i);
+  [...$("heroes").children].forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-pressed", k === i); });
+  const h = HEROES[i]; $("heroText").innerHTML = `<b>${h.sword}</b> ab Welle ${CFG.flameWave}: ${h.text}`;
+}
+function buildHeroes() { // Knöpfe mit Bild der Figur und ihrem Schwert
+  HEROES.forEach((h, i) => {
+    const b = document.createElement("button"), c = document.createElement("canvas"); c.width = 198; c.height = 180;
+    const old = g; g = c.getContext("2d"); g.scale(2.1, 2.1);
+    as(Object.assign(newPlayer(0, 0), { kind: i, color: h.color }), () => { hero(32, 82, 1, false); g.translate(48, 60); g.rotate(-1.05); drawSword(h.blade, 44); });
+    g = old; b.append(c, h.name); b.addEventListener("click", () => selectHero(i)); $("heroes").append(b);
+  });
+  selectHero(myHero);
+}
+
 function newPlayer(who, x) {
   return {
-    who, color: COLORS[who], gone: false, in: idleInput(), blade: "", // blade: "", "fire" oder "ice"
+    who, color: COLORS[who], gone: false, in: idleInput(), blade: "", kind: kinds[who], combo: 0, // blade: "" oder das Schwert des Charakters
     x, y: FLOOR, vx: 0, vy: 0, w: 30, h: 54, face: 1, hp: CFG.maxHp,
     grounded: true, coyote: 0, buffer: 0, drop: 0,
     // Werte, die Items verändern
@@ -805,6 +851,8 @@ let hudKey = "";
 function updateHud() {
   const showTouch = mode === "play" && touching, mates = players.filter(q => q.who !== me && !q.gone);
   if ($("touch").hidden === showTouch) $("touch").hidden = !showTouch;
+  const picking = !overlay.hidden && (mode === "menu" || mode === "over") && !!(role || invited());
+  if ($("heroes").hidden === picking) { $("heroes").hidden = $("heroText").hidden = !picking; document.body.classList.toggle("picking", picking); }
   $("dash").style.setProperty("--ready", (1 - p.dashCd / p.dashCdMax).toFixed(2));
   const key = [mode, p.hp, p.maxHp, ...mates.map(q => q.who + ":" + q.hp + "/" + q.maxHp), wave, score, muted, p.blade, JSON.stringify(p.items)].join();
   if (key === hudKey) return; // nur bei Änderungen neu aufbauen
@@ -826,7 +874,21 @@ function burst(x, y, color, n, speed = 300) {
     parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, r: rand(2, 6), color });
   }
 }
-const SPARKS = { fire: ["#ff4b1f", "#ff8a1f", "#ffe27a"], ice: ["#2f7fb5", "#7fd0ee", "#f0fcff"] };
+const SPARKS = { fire: ["#ff4b1f", "#ff8a1f", "#ffe27a"], ice: ["#2f7fb5", "#7fd0ee", "#f0fcff"], storm: ["#d99a00", "#ffd93b", "#fffbe0"], poison: ["#2f7d2b", "#7ddc3f", "#eaffc2"], moon: ["#5b2fa0", "#a878f0", "#f3e8ff"] };
+// Töne beim Schwingen und beim Aufsammeln, für jedes Schwert andere
+const SWING = {
+  fire: () => fireSwing(), ice: () => iceSwing(),
+  storm() { sound(2400, 200, 0.09, "sawtooth", 0.028); sound(130, 60, 0.13, "square", 0.028); },
+  poison() { sound(300, 95, 0.15, "sine", 0.1); sound(620, 210, 0.09, "triangle", 0.04); },
+  moon() { sound(620, 1450, 0.14, "sine", 0.05); sound(310, 730, 0.18, "triangle", 0.04); },
+};
+const FORM = {
+  fire: () => fireIgnite(), ice: () => iceForm(),
+  storm() { sound(90, 1900, 0.35, "sawtooth", 0.06); sound(3200, 120, 0.7, "sawtooth", 0.045); sound(70, 40, 0.9, "square", 0.06); },
+  poison() { sound(120, 420, 0.5, "sine", 0.14); sound(520, 130, 0.8, "triangle", 0.08); sound(190, 760, 0.65, "sine", 0.08); },
+  moon() { for (const f of [392, 587, 784, 1175]) sound(f, f * 1.5, 1.1, "sine", 0.05); sound(196, 98, 0.9, "triangle", 0.08); },
+};
+function zap(x, y, x2, y2) { fx.push({ kind: "bolt", x, y, x2, y2, life: 0.24, max: 0.24, wait: 0 }); }
 function ember(x, y, vx = 0, vy = 0, kind = p.blade) { // Funken steigen auf, Eissplitter fallen
   const life = rand(0.25, 0.6);
   parts.push({ x, y, vx: vx + rand(-50, 50), vy: vy - (kind === "ice" ? rand(0, 90) : rand(120, 300)), life, max: life, r: rand(3, 7), color: SPARKS[kind][Math.floor(rand(0, 3))] });
@@ -906,18 +968,20 @@ function collectHearts() {
 function updatePowerup(dt) {
   notice -= dt;
   if (!powerup) return;
+  // Für jeden liegt genau sein Schwert bereit, auch wenn er erst jetzt dazukommt
+  powerup.swords = powerup.swords.filter(s => isActive(players[s.who]) && !players[s.who].blade);
+  for (const q of active()) if (!q.blade && !powerup.swords.some(s => s.who === q.who)) powerup.swords.push({ kind: HEROES[q.kind].blade, who: q.who, x: clamp(q.x + 120, LEFT + 60, RIGHT - 60) });
   for (const { kind, x } of powerup.swords) if (Math.random() < dt * 25) ember(x + rand(-10, 10), powerup.y + rand(-30, 20), 0, 0, kind);
-  // Jeder nimmt sich eines, mehrere dürfen auch das gleiche wählen
   for (const q of active()) if (!q.blade) as(q, () => {
-    const found = powerup.swords.find(s => Math.abs(s.x - p.x) <= 40 && Math.abs(powerup.y - (p.y - 27)) <= 60);
+    const found = powerup.swords.find(s => s.who === p.who && Math.abs(s.x - p.x) <= 40 && Math.abs(powerup.y - (p.y - 27)) <= 60);
     if (!found) return;
     const { kind, x } = found;
-    p.blade = kind; notice = 2.2; banner = 0; noticeText = kind === "ice" ? "Eisschwert!" : "Flammenschwert!";
+    p.blade = kind; notice = 2.2; banner = 0; noticeText = HEROES[p.kind].sword + "!";
     if (kind === "ice" && owns(CLOAK)) { // Kein Umhang zum Eisschwert: Er wird zur gleich starken Frostrune
       p.items[RUNE.name] = owns(CLOAK); p.dashDamage = 3 * owns(CLOAK); p.dashCdMax = Math.max(0.25, CFG.dashCooldown / 2 ** owns(CLOAK)); p.shade = ""; delete p.items[CLOAK.name];
     }
     burst(x, powerup.y, SPARKS[kind][1], 40, 560); burst(x, powerup.y, SPARKS[kind][2], 25, 380);
-    kick(10, 0.12); kind === "ice" ? iceForm() : fireIgnite();
+    kick(10, 0.12); FORM[kind]();
   });
   if (active().every(q => q.blade)) { powerup = null; spawnWave(); } // erst jetzt kommen die Gegner
 }
@@ -1140,13 +1204,13 @@ function touchesPlayer(s) {
   if (s.ray) return dx * Math.cos(s.ang) + dy * Math.sin(s.ang) > 0 && Math.abs(dy * Math.cos(s.ang) - dx * Math.sin(s.ang)) < 26;
   return Math.abs(dx) < p.w / 2 + 4 && Math.abs(dy) < p.h / 2 + 4;
 }
-function hurtEnemy(e, dmg, ang, force) {
+function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift, ohne Rückstoß und Wackeln
   if (e.hp <= 0) return;
   e.hp -= dmg; e.flash = 0.1;
   const k = e.boss ? 0 : e.type === "brute" ? 0.25 : 1;
-  if (k) e.vx = Math.cos(ang) * force * k;
-  if (k === 1) { e.vy = Math.sin(ang) * force * 0.5 - 140; e.stun = 0.22; }
-  burst(e.x, e.y - e.h / 2, "#fff1da", 7);
+  if (k && !soft) e.vx = Math.cos(ang) * force * k;
+  if (k === 1 && !soft) { e.vy = Math.sin(ang) * force * 0.5 - 140; e.stun = 0.22; }
+  burst(e.x, e.y - e.h / 2, soft ? SPARKS.poison[1] : "#fff1da", 7);
   if (e.hp <= 0) {
     score += e.pts; burst(e.x, e.y - e.h / 2, e.color, 24, 480);
     kick(9, 0.06); sound(220, 50, 0.22, "sawtooth", 0.07);
@@ -1158,7 +1222,7 @@ function hurtEnemy(e, dmg, ang, force) {
       notice = 2.6; noticeText = `${e.name} besiegt!`;
       fanfare(e.type); choiceDelay = 1.6; kick(24, 0.25); sound(500, 40, 1.2, "sawtooth", 0.1);
     }
-  } else { kick(4, 0.035); sound(420, 160, 0.09); }
+  } else if (!soft) { kick(4, 0.035); sound(420, 160, 0.09); }
 }
 function updateEnemy(e, dt) {
   e.flash -= dt; e.stun -= dt; e.phase += dt;
@@ -1309,9 +1373,12 @@ function updatePlayer(dt) {
     p.atkAng = aimAttack();
     p.atk = p.blade ? CFG.flameTime : CFG.attackTime; p.atkCd = CFG.attackCooldown; p.atkBuffer = 0;
     p.atkSide *= -1; p.hit.clear();
-    if (p.blade === "fire") fireSwing();
-    else if (p.blade === "ice") iceSwing();
-    else sound(620, 240, 0.08, "triangle", 0.07);
+    if (p.blade) SWING[p.blade](); else sound(620, 240, 0.08, "triangle", 0.07);
+    if (p.blade === "moon" && ++p.combo % CFG.moonEvery === 0) { // Mondsichel fliegt durch alle Gegner hindurch
+      const c = Math.cos(p.atkAng), s = Math.sin(p.atkAng);
+      shots.push({ x: p.x + c * 40, y: p.y - 27 + s * 40, vx: c * CFG.moonSpeed, vy: s * CFG.moonSpeed, r: 24, mine: true, life: 0.75, moon: true, dmg: CFG.flameDamage, cut: new Set() });
+      sound(1500, 500, 0.3, "sine", 0.06);
+    }
   }
   swingEmbers();
   p.face = p.atk > 0 ? (Math.cos(p.atkAng) >= 0 ? 1 : -1) : move || p.face;
@@ -1336,6 +1403,7 @@ function updateScarf(dt) {
   }
 }
 function shotTrail(s, dt) {
+    if (s.moon && Math.random() < dt * 70) wisp(s.x + rand(-6, 6), s.y + rand(-26, 26), -s.vx * 0.05, rand(-20, 20), SPARKS.moon[Math.floor(rand(0, 3))], rand(0.2, 0.45), { grow: rand(3, 8) });
     if (s.rune && Math.random() < dt * 60) wisp(s.x + rand(-9, 9), s.y + rand(-9, 9), s.vx * 0.06, s.vy * 0.06, pickColor(RUNE), rand(0.25, 0.5), { grow: rand(7, 14) }); // Frostnebel der Frostrune
     if (s.ice && s.mine) { // Schweif aus Eissplittern
       const k = 24 / Math.hypot(s.vx, s.vy), life = rand(0.2, 0.5);
@@ -1355,7 +1423,16 @@ function slash() {
   };
   for (const e of enemies) {
     if (p.hit.has(e) || !inArc(e.x, e.y - e.h / 2, e.w / 2)) continue;
-    p.hit.add(e); hurtEnemy(e, p.blade ? CFG.flameDamage : 1, p.atkAng, 420);
+    p.hit.add(e); hurtEnemy(e, p.blade === "fire" ? CFG.fireDamage : p.blade ? CFG.flameDamage : 1, p.atkAng, 420);
+    if (p.blade === "poison") { if (!(e.psn > 0)) e.psnT = 1; e.psn = CFG.poisonTime + 0.05; }
+    if (p.blade === "storm" && p.hit.size === 1) { // springt einmal je Schlag auf die zwei nächsten über
+      const away = o => Math.hypot(o.x - e.x, o.y - o.h / 2 - (e.y - e.h / 2));
+      let from = e;
+      for (const o of enemies.filter(o => o !== e && o.hp > 0 && away(o) < CFG.chainRange).sort((a, b) => away(a) - away(b)).slice(0, 2)) {
+        zap(from.x, from.y - from.h / 2, o.x, o.y - o.h / 2); hurtEnemy(o, 1, Math.atan2(o.y - from.y, o.x - from.x), 160); from = o;
+      }
+      if (from !== e) sound(3000, 400, 0.12, "sawtooth", 0.03);
+    }
     if (p.blade) for (let i = 0; i < 12; i++) ember(e.x + rand(-15, 15), e.y - rand(0, e.h));
     // Schlag nach unten federt ab und lädt den Doppelsprung auf
     if (!p.grounded && Math.sin(p.atkAng) > 0.75 && p.dash <= 0) { p.vy = -620; p.airJumps = p.maxAir; }
@@ -1376,6 +1453,7 @@ function cosmetics(dt) { // läuft auch beim Gast
   cam += (camGoal() - cam) * (1 - Math.exp(-dt * 9));
   shake = Math.max(0, shake - 45 * dt); fade = Math.max(0, fade - dt * 1.1);
   for (const q of parts) { q.life -= dt; q.vy += (q.g ?? 700) * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
+  for (const e of enemies) if (e.psn > 0 && Math.random() < dt * 14) wisp(e.x + rand(-e.w / 2, e.w / 2), e.y - rand(0, e.h), rand(-15, 15), rand(-90, -30), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.4, 0.8), { grow: rand(4, 9) });
   for (const f of fx) if (f.wait > 0) f.wait -= dt; else f.life -= dt;
   fx = fx.filter(f => f.life > 0);
   for (const q of ghosts) q.life -= dt;
@@ -1391,6 +1469,10 @@ function update(dt) {
   for (const s of spawns) { if (full && s.t > s.warn && s.t - dt <= s.warn) continue; s.t -= dt; if (s.t <= 0) addEnemy(s); }
   spawns = spawns.filter(s => s.t > 0);
   for (const e of enemies) if (e.hp > 0 && mode === "play") as(targetOf(e, dt), () => updateEnemy(e, dt));
+  for (const e of enemies) if (e.psn > 0 && e.hp > 0) { // Gift: jede Sekunde 1 Schaden
+    e.psn -= dt; e.psnT -= dt;
+    if (e.psnT <= 0) { e.psnT = 1; hurtEnemy(e, 1, 0, 0, true); }
+  }
   for (const s of shots) {
     if (s.life <= 0) continue;
     if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) erupt(s); continue; } // hängt noch an der Decke oder kündigt sich an
@@ -1402,8 +1484,10 @@ function update(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     shotTrail(s, dt);
     if (s.mine) {
-      for (const e of enemies) if (e.hp > 0 && Math.hypot(e.x - s.x, e.y - e.h / 2 - s.y) < e.w / 2 + s.r + 6) {
-        hurtEnemy(e, s.dmg || 2, Math.atan2(s.vy, s.vx), 400); s.life = 0; break;
+      for (const e of enemies) if (e.hp > 0 && !s.cut?.has(e) && Math.hypot(e.x - s.x, e.y - e.h / 2 - s.y) < e.w / 2 + s.r + 6) {
+        hurtEnemy(e, s.dmg || 2, Math.atan2(s.vy, s.vx), 400);
+        if (s.cut) { s.cut.add(e); continue; }
+        s.life = 0; break;
       }
     } else for (const q of active()) as(q, () => {
       if (s.life > 0 && !dashSafe() && p.inv <= 0 && touchesPlayer(s)) { hurtPlayer(s.x); if (!s.fixed) s.life = 0; }
@@ -1541,10 +1625,12 @@ function setMap(m, width) {
   // Liegengebliebenes auf die neue Karte umräumen
   for (const h of hearts) { h.floor = FLOOR; h.y = FLOOR - 28; }}
 function placePowerup() {
+  const team = active().filter(q => !q.blade), gap = 110;
+  const lay = (mid, y) => powerup = { y, swords: team.map((q, i) => ({ kind: HEROES[q.kind].blade, who: q.who, x: mid + (i - (team.length - 1) / 2) * gap })) };
+  if (team.length > 2) return lay(W / 2, FLOOR - 42); // so viele passen nur auf den Boden
   const middle = f => Math.abs(f.x + f.w / 2 - W / 2);
   const f = PLATFORMS.filter(f => f.w >= 220).sort((a, b) => middle(a) - middle(b))[0]; // möglichst in der Mitte der Arena
-  const mid = f.x + f.w / 2;
-  powerup = { y: f.y - 42, swords: [{ kind: "fire", x: mid - 85 }, { kind: "ice", x: mid + 85 }] };
+  lay(f.x + f.w / 2, f.y - 42);
 }
 
 function hero(x, y, face, ghost) {
@@ -1564,8 +1650,30 @@ function hero(x, y, face, ghost) {
   g.beginPath(); g.roundRect(-11, -39, 22, 24, 8); g.fill();
   g.beginPath(); g.arc(1, -45, 12, 0, 7); g.fill();
   if (!ghost) {
+    headgear(p.kind);
     g.fillStyle = "#fff"; g.fillRect(4, -49, 7, 5);
     g.fillStyle = p.color; g.beginPath(); g.roundRect(-11, -38, 23, 8, 4); g.fill();
+  }
+  g.restore();
+}
+function headgear(kind) { // daran erkennt man den Charakter
+  const f = Math.sin(time * 14) * 2;
+  if (kind === 0) { // Flammenhaar
+    poly("#e8321a", -12, -48, -17, -65 + f, -8, -60, -4, -75 - f, 4, -62, 11, -70 + f, 13, -50); poly("#ffb02e", -8, -52, -9, -61, -4, -57, 0, -67 - f, 4, -57, 8, -62, 9, -52);
+  } else if (kind === 1) { // Eiskrone
+    poly("#4fa9d2", -12, -50, -15, -68, -6, -60, 1, -76, 8, -60, 17, -68, 14, -50); poly("#e6fbff", -8, -53, -10, -61, -4, -57, 1, -69, 3, -53);
+  } else if (kind === 2) { // Blitzhaar mit Stirnband
+    poly("#ffd93b", -11, -46, -27, -60, -12, -58, -18, -74, -1, -62, 5, -77, 10, -59, 14, -51); poly("#c98a00", -12, -54, 13, -54, 13, -50, -12, -50);
+  } else if (kind === 3) { // Kapuze mit Giftzahn
+    poly("#3f9a35", 15, -49, 9, -59, -3, -63, -25, -61, -14, -50, -15, -34, -5, -34, -6, -47, 3, -54); poly("#a9ef6b", 15, -49, 9, -59, -3, -63, 2, -57, 10, -52);
+  } else { // Zauberhut mit Stern
+    poly("#5b2fa0", -11, -54, -17, -82, 13, -54); poly("#7d4fc4", -21, -50, 22, -50, 15, -56, -14, -56); poly("#ffe27a", -8, -70, -6, -65, -1, -64, -5, -61, -4, -56, -8, -59, -12, -56, -11, -61, -14, -64, -10, -65);
+  }
+}
+function drawMoon(s) {
+  g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx)); g.globalAlpha = Math.min(1, s.life * 6);
+  for (const [color, r, x] of [["#5b2fa0", 38, 0], ["#a878f0", 32, 1], ["#f3e8ff", 25, 3]]) {
+    g.fillStyle = color; g.beginPath(); g.arc(x - 14, 0, r, -1.25, 1.25); g.quadraticCurveTo(x + r * 0.15, 0, x - 14 + Math.cos(1.25) * r, -Math.sin(1.25) * r); g.fill();
   }
   g.restore();
 }
@@ -1807,10 +1915,33 @@ function iceSword(len) {
   poly("#f0fcff", 6, -w * 0.55, len * 0.72, -w * 0.5, len, 0, 6, 0);
   g.fillStyle = "#24152b"; g.fillRect(-8, -3, 14, 6); g.fillRect(4, -10, 5, 20);
 }
-const drawSword = (kind, len) => kind === "ice" ? iceSword(len) : flameSword(len);
+function hilt() { g.fillStyle = "#24152b"; g.fillRect(-8, -3, 14, 6); g.fillRect(4, -10, 5, 20); }
+function stormSword(len) { // gezackt wie ein Blitz, mit zuckenden Funken
+  for (const [color, k, w] of [["#b87a00", 1.05, 1.15], ["#ffd93b", 0.98, 0.75], ["#fffbe0", 0.88, 0.3]]) {
+    const l = len * k; poly(color, 4, -6 * w, l * 0.42, -13 * w, l * 0.38, -4 * w, l * 0.74, -11 * w, l * 0.7, -3 * w, l, 2 * w, l * 0.6, 11 * w, l * 0.64, 4 * w, l * 0.27, 12 * w, l * 0.31, 5 * w, 4, 6 * w);
+  }
+  g.strokeStyle = "#fffbe0"; g.lineWidth = 2; g.beginPath(); g.moveTo(10, 0); for (let i = 1; i <= 5; i++) g.lineTo(10 + len * i / 5, Math.sin(time * 50 + i * 2.6) * 13); g.stroke();
+  hilt();
+}
+function poisonSword(len) { // geschwungene Klinge, von der Gift tropft
+  poly("#2f7d2b", 4, -6, len * 0.45, -8, len * 0.8, -16, len + 7, -25, len * 0.94, -5, len * 0.65, 9, 4, 7);
+  poly("#7ddc3f", 6, -3, len * 0.45, -4, len * 0.82, -12, len, -20, len * 0.88, -5, len * 0.6, 5, 6, 3); poly("#eaffc2", 6, -3, len * 0.45, -4, len * 0.82, -12, len, -20, len * 0.8, -8, len * 0.45, -1, 6, 0);
+  g.fillStyle = "#7ddc3f"; for (let i = 0; i < 3; i++) { const t = (time * 1.4 + i / 3) % 1; g.beginPath(); g.arc(len * (0.35 + i * 0.22), 6 + t * 16, 3.5 * (1 - t), 0, 7); g.fill(); }
+  hilt();
+}
+function moonSword(len) { // breite Klinge mit Mondsichel in der Mitte
+  poly("#5b2fa0", 4, -5, len * 0.35, -9, len * 0.72, -13, len + 8, 0, len * 0.72, 13, len * 0.35, 9, 4, 5);
+  poly("#a878f0", 6, -3, len * 0.36, -6, len * 0.71, -9, len, 0, len * 0.71, 9, len * 0.36, 6, 6, 3); poly("#f3e8ff", 6, -3, len * 0.36, -6, len * 0.71, -9, len, 0, 6, 0);
+  g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(len * 0.6, 0, 7, 0.9, 5.4); g.arc(len * 0.6 + 4, 0, 5.5, 5, 1.3, true); g.fill();
+  hilt();
+}
+const drawSword = (kind, len) => ({ ice: iceSword, storm: stormSword, poison: poisonSword, moon: moonSword }[kind] || flameSword)(len);
 const TRAILS = {
   fire: [["#e8321a", 1.04, 0.5], ["#ff8a1f", 0.95, 0.6], ["#ffe27a", 0.84, 0.7]],
   ice: [["#2f7fb5", 1.04, 0.5], ["#7fd0ee", 0.96, 0.6], ["#f0fcff", 0.86, 0.7]],
+  storm: [["#d99a00", 1.04, 0.55], ["#ffd93b", 0.96, 0.62], ["#fffbe0", 0.85, 0.72]],
+  poison: [["#2f7d2b", 1.04, 0.5], ["#7ddc3f", 0.95, 0.6], ["#eaffc2", 0.84, 0.7]],
+  moon: [["#5b2fa0", 1.04, 0.5], ["#a878f0", 0.96, 0.6], ["#f3e8ff", 0.85, 0.7]],
 };
 function drawFlameSlash() {
   const t = 1 - p.atk / CFG.flameTime, s = p.atkSide, R = CFG.flameRange;
@@ -1877,6 +2008,13 @@ function drawFx() {
       g.translate(f.follow ? p.x : f.x, f.follow ? p.y - 27 : f.y); g.scale(1, f.flat || 1);
       g.globalAlpha = 1 - t * t; g.strokeStyle = f.color; g.lineWidth = Math.max(0.5, f.w * (1 - t));
       g.beginPath(); g.arc(0, 0, 8 + f.r * out, 0, 7); g.stroke();
+    } else if (f.kind === "bolt") { // zuckender Blitz zwischen zwei Gegnern
+      const dx = f.x2 - f.x, dy = f.y2 - f.y, l = Math.hypot(dx, dy) || 1; g.globalAlpha = 1 - t * t; g.lineJoin = "round";
+      for (const [color, w] of [["#d99a00", 11], ["#ffd93b", 6], ["#fffbe0", 2.5]]) {
+        g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(f.x, f.y);
+        for (let i = 1; i < 7; i++) { const o = Math.sin(i * 12.9 + Math.floor(time * 30) * 4.1) * 17; g.lineTo(f.x + dx * i / 7 - dy / l * o, f.y + dy * i / 7 + dx / l * o); }
+        g.lineTo(f.x2, f.y2); g.stroke();
+      }
     } else if (f.kind === "cut") {
       g.translate(f.x, f.y); g.rotate(f.ang);
       const l = f.len * Math.min(1, t * 4), w = 11 * (1 - t);
@@ -1905,7 +2043,7 @@ function drawMarkers() { // Pfeile am Bildrand zeigen, was außerhalb des Aussch
     poly(color, ex - d * 5, y, ex - d * (s + 4), y - s * 0.75, ex - d * (s + 4), y + s * 0.75);
   };
   for (const e of enemies) mark(e.x, e.y - e.h / 2, e.boss ? "#ff5a4a" : "#fff1da", e.boss ? 30 : 13);
-  if (powerup && !p.blade) for (const { kind, x } of powerup.swords) mark(x, powerup.y, SPARKS[kind][1], 26);
+  if (powerup && !p.blade) for (const { kind, x, who } of powerup.swords) if (who === me) mark(x, powerup.y, SPARKS[kind][1], 26);
   for (const q of active()) if (q.who !== me) mark(q.x, q.y - 27, q.color, 20);
 }
 function draw() {
@@ -1920,10 +2058,11 @@ function draw() {
     g.strokeStyle = d.color; g.lineWidth = 5; g.globalAlpha = 0.4 + k * 0.6;
     g.beginPath(); g.arc(s.x, s.y - d.h / 2, d.w * (1.5 - k), 0, 7); g.stroke(); g.globalAlpha = 1;
   }
-  if (powerup) for (const { kind, x } of powerup.swords) {
+  if (powerup) for (const { kind, x, who } of powerup.swords) {
     const y = powerup.y + Math.sin(time * 3 + x) * 5;
-    g.fillStyle = kind === "ice" ? "rgba(205,238,252,.8)" : "rgba(255,246,207,.75)";
-    g.beginPath(); g.arc(x, y, 48 + Math.sin(time * 5) * 4, 0, 7); g.fill();
+    g.fillStyle = SPARKS[kind][2]; g.globalAlpha = who === me ? 0.85 : 0.4; // das eigene leuchtet, der Ring zeigt, wem es gehört
+    g.beginPath(); g.arc(x, y, 46 + Math.sin(time * 5) * 4, 0, 7); g.fill();
+    g.strokeStyle = players[who].color; g.lineWidth = 5; g.stroke(); g.globalAlpha = 1;
     g.save(); g.translate(x, y + 30); g.rotate(-Math.PI / 2); drawSword(kind, 64); g.restore();
   }
   for (const h of hearts) {
@@ -1961,11 +2100,12 @@ function draw() {
     g.globalAlpha = 1;
     if (p.atk > 0) drawSlash();
     drawCrystals(true);
-    if (p.who === me && !alone()) { const y = p.y - 78 + Math.sin(time * 5) * 3; poly("#24152b", p.x - 11, y - 9, p.x + 11, y - 9, p.x, y + 7); poly(p.color, p.x - 7, y - 7, p.x + 7, y - 7, p.x, y + 3); } // Pfeil über der eigenen Figur
+    if (p.who === me && !alone()) { const y = p.y - 96 + Math.sin(time * 5) * 3; poly("#24152b", p.x - 11, y - 9, p.x + 11, y - 9, p.x, y + 7); poly(p.color, p.x - 7, y - 7, p.x + 7, y - 7, p.x, y + 3); } // Pfeil über der eigenen Figur
   });
   drawFx();
   for (const s of shots) {
     if (s.ice) { drawIcicle(s); continue; }
+    if (s.moon) { drawMoon(s); continue; }
     if (s.scarab) { drawScarab(s); continue; }
     if (s.pillar) { drawPillar(s); continue; }
     if (s.ray) { drawRay(s); continue; }
@@ -1998,7 +2138,7 @@ function draw() {
   const boss = enemies.find(e => e.boss);
   if (boss) drawBossBar(boss);
   if (powerup && notice <= 0 && mode === "play") {
-    g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText(p.blade || p.hp <= 0 ? "Es wählen noch nicht alle" : "Wähle dein Schwert", VW / 2, 170);
+    g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText(p.blade || p.hp <= 0 ? "Es fehlen noch Schwerter" : "Hol dir dein Schwert!", VW / 2, 170);
   }
   if (mode === "choose" && $("choice").hidden) { g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText("Es wählen noch nicht alle", VW / 2, 190); }
   if (notice > 0 && mode === "play") {
@@ -2043,7 +2183,7 @@ function relay(name, fn) {
 }
 const quiet = fn => (...args) => { quietDepth++; try { return fn(...args); } finally { quietDepth--; } };
 burst = relay("burst", burst); ring = relay("ring", ring); sound = relay("sound", sound); kick = relay("kick", kick);
-smoke = relay("smoke", smoke); gust = relay("gust", gust); sandCloud = relay("sandCloud", sandCloud); cutFx = relay("cutFx", cutFx);
+smoke = relay("smoke", smoke); gust = relay("gust", gust); sandCloud = relay("sandCloud", sandCloud); cutFx = relay("cutFx", cutFx); zap = relay("zap", zap);
 itemFx = relay("itemFx", itemFx); fanfare = relay("fanfare", fanfare);
 { // Diese Töne haben als Vorgabe den laufenden AudioContext, der darf nicht mit auf die Leitung
   const plain = { fireIgnite, fireSwing, iceForm, iceSwing };
@@ -2127,6 +2267,7 @@ function host() {
     c.on("data", text => { if (seats[who] === seat) { seat.heard = now(); try { fromGuest(JSON.parse(text), seat); } catch (err) { console.warn("Nachricht verworfen", err); } } });
     c.on("close", () => { if (seats[who] === seat) guestLeft(who); });
     if (!back) picks[who] = null;
+    setHero(who, c.metadata?.hero);
     if (!back) players[who] = newPlayer(who, clamp((active()[0] || players[0]).x + rand(-60, 60), LEFT + 30, RIGHT - 30));
     Object.assign(players[who], { gone: false, in: idleInput() }); if (players[who].hp > 0) players[who].inv = 2;
     if (mode !== "menu") { notice = 2; noticeText = "Ein Mitspieler ist da!"; }
@@ -2151,7 +2292,7 @@ function join(code) {
   let trouble; const giveUp = setTimeout(() => { if (peer === mine && !linked) failed(trouble); }, 45000);
   const knock = () => {
     if (peer !== mine || linked) return;
-    const c = conn = mine.connect(PREFIX + code, { reliable: true, serialization: "raw", metadata: { id: guestId() } });
+    const c = conn = mine.connect(PREFIX + code, { reliable: true, serialization: "raw", metadata: { id: guestId(), hero: myHero } });
     c.on("open", () => {
       if (peer !== mine) return;
       clearTimeout(giveUp); role = "guest"; linked = true; me = 1; buffer = []; clock = null; lastHeard = now();
@@ -2185,13 +2326,14 @@ function fromGuest(m, seat) {
     seat.seen = m.c;
   } else if (m.k === "go") { if (["menu", "pause", "over"].includes(mode)) start(); }
   else if (m.k === "pause") { pause(); sendState(); }
+  else if (m.k === "hero") setHero(seat.who, m.i);
   else if (m.k === "pick") pick(seat.who, m.i, m.shade);
 }
 // Um Daten zu sparen, geht nur über die Leitung, was vom Normalwert abweicht und was ein Gast zum Zeichnen braucht
 const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "step", "volleys", "lit"]; // innere Werte der Gegner
-const PRIVATE = ["scarf", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
+const PRIVATE = ["combo", "scarf", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
 const slim = q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)));
-const BLANK = { ...slim(newPlayer(0, 0)), gone: true };
+const BLANK = { ...slim(newPlayer(0, 0)), gone: true, kind: 0 };
 function sendState() {
   if (role !== "host" || !linked) return;
   lastSent = now();
@@ -2209,7 +2351,7 @@ function fromHost(m) {
   if (m.k === "full") { quit(); return lobby("Schon voll", "In dieser Arena kämpfen bereits fünf.", "Nochmal versuchen"); }
   if (m.k === "seat") { me = clamp(m.who | 0, 1, MAX - 1); reset(); return; }
   if (m.k !== "s") return;
-  m.players = COLORS.map((_, i) => ({ ...BLANK, ...m.players[i] }));
+  m.players = COLORS.map((_, i) => ({ ...BLANK, ...m.players[i], kind: heroIndex(m.players[i]?.kind) }));
   if (m.mode === "menu" && mode === "menu") { players.forEach((q, i) => q.gone = m.players[i].gone); if ($("info").textContent !== crew()) lobby("Verbunden", crew(), "Kampf starten"); }
   m.enemies = m.enemies.filter(e => TYPES[e.type]).map(e => ({ ...TYPES[e.type], ...e }));
   const gap = now() - m.T; // der kleinste Abstand ist die beste Schätzung, langsam nachführen
@@ -2271,7 +2413,7 @@ function frame(t) {
   draw();
   requestAnimationFrame(frame);
 }
-reset(); firstScreen();
+reset(); buildHeroes(); firstScreen();
 if (location.hash === "#neu") { // kommt vom Knopf "Zu zweit spielen": Einladung sofort erstellen
   lobby("Arena", "Einladung wird erstellt ...", "Bitte warten", true);
   const since = now(), wait = setInterval(() => { if (typeof Peer !== "undefined" || now() - since > 10) { clearInterval(wait); host(); } }, 100);
