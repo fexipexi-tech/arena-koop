@@ -947,20 +947,21 @@ const TYPES = {
   pharaoh: { boss: true, name: "Pharao", rageText: "Der Fluch des Pharaos!", bar: "#f2b632", w: 84, h: 150, hp: CFG.pharaohHp, pts: 1200, cost: 0, color: "#1d4f9c", spark: "#ffe08a" },
   frost: { boss: true, name: "Frostkoloss", rageText: "Der Koloss tobt!", bar: "#5cc3ea", w: 120, h: 140, hp: CFG.frostHp, pts: 800, cost: 0, color: "#3f86b8", spark: "#d8f6ff" },
 };
-// Nach jeder Welle: ein Herz auf dem Boden oder einer Plattform, nicht direkt beim Spieler
+// Nach jeder Welle bekommt p sein eigenes Herz auf dem Boden oder einer Plattform, nicht direkt neben sich
 function dropHeart() {
   const floor = Array.from({ length: Math.round(W / 430) }, (_, i, a = Math.round(W / 430) - 1) => ({ x: 140 + (W - 280) * i / a, y: FLOOR }));
-  const spots = [...floor, ...PLATFORMS.map(f => ({ x: f.x + f.w / 2, y: f.y }))]
-    .filter(s => Math.hypot(s.x - p.x, s.y - p.y) > 150 && !hearts.some(h => h.x === s.x && h.floor === s.y));
-  if (!spots.length) return;
-  const s = spots[Math.floor(Math.random() * spots.length)];
-  hearts.push({ x: s.x, y: s.y - 28, floor: s.y });
+  const far = [...floor, ...PLATFORMS.map(f => ({ x: f.x + f.w / 2, y: f.y }))].filter(s => Math.hypot(s.x - p.x, s.y - p.y) > 150);
+  const free = far.filter(s => !hearts.some(h => Math.abs(h.x - s.x) < 45 && h.floor === s.y));
+  const from = free.length ? free : far; // ist überall schon eins, liegt es daneben, damit keiner leer ausgeht
+  const s = { ...from[Math.floor(Math.random() * from.length)] };
+  if (!free.length) s.x += rand(-60, 60);
+  hearts.push({ x: s.x, y: s.y - 28, floor: s.y, who: p.who });
   burst(s.x, s.y - 28, "#d8343f", 16, 260); sound(520, 1040, 0.2, "triangle", 0.07);
 }
 function collectHearts() {
   hearts = hearts.filter(h => {
     // Bei vollen Leben bleibt das Herz liegen, bis man es braucht
-    if (p.hp >= p.maxHp || Math.abs(h.x - p.x) > 36 || Math.abs(h.y - (p.y - 27)) > 46) return true;
+    if (h.who !== p.who || p.hp >= p.maxHp || Math.abs(h.x - p.x) > 36 || Math.abs(h.y - (p.y - 27)) > 46) return true;
     p.hp++; burst(h.x, h.y, "#fff1da", 18, 320); sound(660, 1320, 0.2, "triangle", 0.09);
     return false;
   });
@@ -1501,7 +1502,7 @@ function update(dt) {
   updatePowerup(dt);
   if (choiceDelay > 0 && (choiceDelay -= dt) <= 0) return openChoice();
   if (!enemies.length && !spawns.length && !powerup) {
-    if (!cleared) { cleared = true; waveDelay = 2.5; revive(); for (const q of players) if (!q.gone) dropHeart(); }
+    if (!cleared) { cleared = true; waveDelay = 2.5; revive(); for (const q of players) if (!q.gone) as(q, dropHeart); }
     waveDelay -= dt;
     if (waveDelay <= 0) nextWave();
   }
@@ -2044,6 +2045,7 @@ function drawMarkers() { // Pfeile am Bildrand zeigen, was außerhalb des Aussch
   };
   for (const e of enemies) mark(e.x, e.y - e.h / 2, e.boss ? "#ff5a4a" : "#fff1da", e.boss ? 30 : 13);
   if (powerup && !p.blade) for (const { kind, x, who } of powerup.swords) if (who === me) mark(x, powerup.y, SPARKS[kind][1], 26);
+  if (p.hp > 0 && p.hp < p.maxHp) for (const h of hearts) if (h.who === me) mark(h.x, h.y, "#ff8f9c", 18); // eigenes Herz, wenn man es braucht
   for (const q of active()) if (q.who !== me) mark(q.x, q.y - 27, q.color, 20);
 }
 function draw() {
@@ -2066,9 +2068,12 @@ function draw() {
     g.save(); g.translate(x, y + 30); g.rotate(-Math.PI / 2); drawSword(kind, 64); g.restore();
   }
   for (const h of hearts) {
-    heartPath(h.x, h.y + Math.sin(time * 4) * 4);
-    g.lineJoin = "round"; g.lineWidth = 8; g.strokeStyle = "#fff"; g.stroke();
-    g.fillStyle = "#d8343f"; g.fill();
+    if (players[h.who].gone) continue; // wartet, falls der Spieler wiederkommt
+    g.globalAlpha = h.who === me ? 1 : 0.4; // das eigene leuchtet, der Rand zeigt, wem es gehört
+    heartPath(h.x, h.y + Math.sin(time * 4) * 4); g.lineJoin = "round";
+    if (present() > 1) { g.lineWidth = 15; g.strokeStyle = players[h.who].color; g.stroke(); }
+    g.lineWidth = 8; g.strokeStyle = "#fff"; g.stroke();
+    g.fillStyle = "#d8343f"; g.fill(); g.globalAlpha = 1;
   }
   for (const q of ghosts) { g.globalAlpha = q.life * 1.6; as(players[q.who], () => hero(q.x, q.y, q.face, true)); }
   g.globalAlpha = 1;
@@ -2266,7 +2271,7 @@ function host() {
     seatIds[who] = id || "?"; linked = true; events = [];
     c.on("data", text => { if (seats[who] === seat) { seat.heard = now(); try { fromGuest(JSON.parse(text), seat); } catch (err) { console.warn("Nachricht verworfen", err); } } });
     c.on("close", () => { if (seats[who] === seat) guestLeft(who); });
-    if (!back) picks[who] = null;
+    if (!back) { picks[who] = null; hearts = hearts.filter(h => h.who !== who); }
     setHero(who, c.metadata?.hero);
     if (!back) players[who] = newPlayer(who, clamp((active()[0] || players[0]).x + rand(-60, 60), LEFT + 30, RIGHT - 30));
     Object.assign(players[who], { gone: false, in: idleInput() }); if (players[who].hp > 0) players[who].inv = 2;
