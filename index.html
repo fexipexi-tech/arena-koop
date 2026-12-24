@@ -238,7 +238,7 @@ const CFG = {
   drainNeed: 15, drainPause: 10,                               // Lebensraub: Giftschaden für ein Herz, Mindestpause
   chillTime: 2, chillSlow: 0.4,                                // Frostbiss
   iceShotDamage: 3, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisschwerts, lädt so schnell wie der Dash
-  bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, // alle 10 Wellen ein Boss
+  bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, witchHp: 450, // alle 10 Wellen ein Boss
   musicVolume: 0.18, // Bossmusik, 0 bis 1
 };
 const MAX = 5, COLORS = ["#d8343f", "#3ddc6b", "#ffb52e", "#4a9dff", "#e36bff"]; // so viele können zusammen spielen
@@ -371,7 +371,28 @@ const SONGS = {
     ],
     win: [62, 66, 69, 74],
   },
+  witch: { // schleichende Halbtonschritte in Moll, dazu Glocken
+    bpm: 124, lead: "choir", bells: true, taiko: [0, 3, 6, 9, 12, 14], snare: [6, 12], ost: [0, 7, 12, 7, 15, 12, 6, 7],
+    chords: [[40, 3], [36, 4], [33, 3], [35, 4], [40, 3], [41, 4], [33, 3], [35, 4]],
+    melody: [
+      [[0, 76, 3], [3, 75, 1], [4, 76, 4], [8, 71, 4], [12, 67, 4]], [[0, 72, 6], [6, 71, 2], [8, 67, 4], [12, 64, 4]],
+      [[0, 69, 3], [3, 68, 1], [4, 69, 4], [8, 72, 4], [12, 76, 4]], [[0, 75, 12], [12, 71, 4]],
+      [[0, 79, 3], [3, 78, 1], [4, 79, 4], [8, 76, 4], [12, 71, 4]], [[0, 77, 6], [6, 76, 2], [8, 72, 8]],
+      [[0, 76, 4], [4, 72, 4], [8, 69, 4], [12, 72, 4]], [[0, 71, 4], [4, 75, 4], [8, 78, 4], [12, 81, 4]],
+    ],
+    win: [64, 68, 71, 76],
+  },
 };
+// Hexenlachen: kurze, fallende Töne
+function cackle() {
+  if (!audio || muted) return;
+  for (let i = 0; i < 7; i++) {
+    const t = audio.currentTime + i * 0.1, f = 760 - i * 45 + rand(-25, 25), o = audio.createOscillator(), v = audio.createGain();
+    o.type = "sawtooth"; o.frequency.setValueAtTime(f * 1.25, t); o.frequency.exponentialRampToValueAtTime(f * 0.75, t + 0.08);
+    v.gain.setValueAtTime(0.045, t); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.1);
+  }
+}
 function makeOrchestra(ctx) {
   const hz = m => 440 * 2 ** ((m - 69) / 12);
   const mix = ctx.createGain(), master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
@@ -1073,6 +1094,11 @@ const TYPES = {
   scorpion: { base: "walker", w: 50, h: 30, hp: 2, pts: 10, cost: 1, color: "#8f2d1c" },  // springt weit
   vulture:  { base: "flyer",  w: 46, h: 36, hp: 2, pts: 20, cost: 2, color: "#4b2a3c" },  // stürzt sich herab
   golem:    { base: "brute",  w: 76, h: 80, hp: 7, pts: 50, cost: 4, color: "#96602f" },  // ruft Sandsäulen
+  frog:      { base: "walker", w: 44, h: 34, hp: 2, pts: 10, cost: 1, color: "#5aad2c" },  // hüpft und schnappt mit der Zunge
+  mosquito:  { base: "flyer",  w: 38, h: 34, hp: 2, pts: 20, cost: 2, color: "#5a3340" },  // sticht dreimal hintereinander zu
+  crocodile: { base: "brute",  w: 104, h: 48, hp: 7, pts: 50, cost: 4, color: "#4b6b2c" }, // schleudert Schlamm
+  decoy: { w: 84, h: 118, hp: 4, pts: 0, cost: 0, color: "#7ddc3f" }, // Trugbild der Hexe
+  witch: { boss: true, name: "Sumpfhexe", rageText: "Die Hexe kocht vor Wut!", bar: "#8ed43f", w: 84, h: 118, hp: CFG.witchHp, pts: 1800, cost: 0, color: "#4a2566", spark: "#b8f05a" },
   gladiator: { boss: true, name: "Gladiator", rageText: "Der Gladiator rast!", bar: "#f2b134", w: 70, h: 112, hp: CFG.gladiatorHp, pts: 500, cost: 0, color: "#39415e", spark: "#f2c14e" },
   mummy: { w: 38, h: 60, hp: 3, pts: 20, cost: 2, color: "#d9c39a" }, // ruft nur der Pharao
   pharaoh: { boss: true, name: "Pharao", rageText: "Der Fluch des Pharaos!", bar: "#f2b632", w: 84, h: 150, hp: CFG.pharaohHp, pts: 1200, cost: 0, color: "#1d4f9c", spark: "#ffe08a" },
@@ -1159,7 +1185,7 @@ function spawnWave() {
 }
 function addEnemy(s) {
   const d = TYPES[s.type];
-  const life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" ? 1 : veteran()));
+  const life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" || s.type === "decoy" ? 1 : veteran()));
   enemies.push({ ...d, hp: life, type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: life, flash: 0, stun: 0, face: 1, t: s.type === "penguin" ? rand(0.1, 0.8) : rand(0.8, 1.8), state: "move", phase: rand(0, 6) }); // Pinguine rutschen bald nach dem Erscheinen los
   burst(s.x, s.y - d.h / 2, d.color, 12);
   if (d.boss) {
@@ -1320,15 +1346,102 @@ function updatePharaoh(e, dt) {
     if (--e.volleys > 0) e.t = gap; else { e.state = "move"; e.t = pause * (e.rage ? 0.75 : 1); }
   }
 }
+// ---------- Boss: Sumpfhexe ----------
+const ROOT_WAIT = 0.85, LICK = 0.36;
+const tongueLength = e => 190 * Math.sin(clamp(1 - e.t / LICK, 0, 1) * Math.PI); // Froschzunge: schnellt vor und zurück
+function lob(x, y, tx, ty, time, extra) { // Wurf im Bogen, landet nach time Sekunden bei tx, ty
+  const fall = 1300; shots.push({ x, y, vx: (tx - x) / time, vy: (ty - y) / time - fall * time / 2, r: 12, mine: false, life: 4, fall, ...extra });
+}
+const FLASK = { flask: true, goo: "#8ed43f" };
+function witchSmoke(x, y, n) {
+  for (let i = 0; i < n; i++) wisp(x + rand(-38, 38), y - rand(0, 130), rand(-120, 120), rand(-150, 10), ["#4a2566", "#7ddc3f", "#c8f58a"][i % 3], rand(0.35, 0.8), { grow: rand(9, 20) });
+}
+function landFlask(s, dt) { // zerbricht auf Boden oder Plattform und hinterlässt eine Giftpfütze
+  const f = s.vy > 0 && PLATFORMS.find(f => s.y - s.vy * dt <= f.y && s.y >= f.y && s.x > f.x && s.x < f.x + f.w);
+  if (!f && s.y < FLOOR) return false;
+  const r = 60, x = f ? clamp(s.x, f.x + r, f.x + f.w - r) : clamp(s.x, LEFT + r, RIGHT - r), y = f ? f.y : FLOOR;
+  shots.push({ x, y, vx: 0, vy: 0, r, puddle: true, fixed: true, mine: false, life: 2.6 });
+  burst(s.x, y - 6, "#c8f58a", 16, 380); sound(1300, 260, 0.16, "triangle", 0.06); s.life = 0;
+  return true;
+}
+function curse(e) { // Irrlicht, das den Spieler verfolgt
+  const a = -Math.PI / 2 + (Math.sign(p.x - e.x) || 1) * rand(0.3, 1);
+  shots.push({ x: e.x + e.face * 36, y: e.y - 92, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, r: 12, mine: false, life: 3.4, scarab: true, hex: true, goo: "#8ed43f" });
+}
+function updateWitch(e, dt) {
+  bossCommon(e, dt);
+  const rest = e.state === "rest", low = FLOOR - 8;
+  if (e.state === "sweep") { // reitet quer durch die Arena
+    e.vx = e.face * (e.rage ? 1050 : 900); e.x += e.vx * dt; e.y += (e.lane - e.y) * Math.min(1, dt * 12);
+    if (e.rage && (e.drip -= dt) <= 0) { e.drip = 0.3; shots.push({ x: e.x, y: e.y - 20, vx: e.vx * 0.2, vy: 0, r: 12, mine: false, life: 4, fall: 1300, ...FLASK }); }
+    if (e.face > 0 ? e.x < RIGHT - 70 : e.x > LEFT + 70) return;
+    e.x = clamp(e.x, LEFT + 70, RIGHT - 70); e.vx = 0;
+    if (--e.volleys > 0) { e.state = "aim"; e.face *= -1; e.t = 0.6; } else { e.state = "move"; e.t = 0.9; }
+    return;
+  }
+  if (e.state === "aim") { // fliegt an den Rand, die Linie zeigt ihre Flugbahn
+    const edge = e.face > 0 ? LEFT + 70 : RIGHT - 70;
+    e.vx = 0; e.x = approach(e.x, edge, 1500 * dt);
+    if (e.t > 0.32) e.lane = clamp(p.y + 24, 230, low);
+    e.y += (e.lane - e.y) * Math.min(1, dt * 9);
+    if (e.t <= 0 && e.x === edge) { e.state = "sweep"; e.drip = 0.15; sound(180, 900, 0.5, "sawtooth", 0.07); }
+    return;
+  }
+  e.face = Math.sign(p.x - e.x) || 1;
+  const tx = clamp(p.x + Math.sin(e.phase * 0.6) * 340, 140, W - 140), sp = e.state === "move" ? (e.rage ? 280 : 210) : 0;
+  const ty = rest ? FLOOR : e.state === "mirror" ? 440 + Math.sin(e.phase * 2.4) * 14 : FLOOR - 62 + Math.sin(e.phase * 2.4) * 16;
+  e.vx = approach(e.vx, clamp((tx - e.x) * 1.5, -sp, sp), 800 * dt);
+  e.vy = clamp((ty - e.y) * 4, -380, 420);
+  e.x = clamp(e.x + e.vx * dt, LEFT + 60, RIGHT - 60); e.y += e.vy * dt;
+  if (e.t > 0) return;
+
+  if (e.state === "enter" || rest) { e.state = "move"; e.t = 0.8; }
+  else if (e.state === "move") {
+    // Ablauf: Giftflaschen, Wurzeln, Besenflug, Trugbilder, dann erschöpft am Boden
+    const next = ["potions", "roots", "aim", "vanish", "rest"][e.step++ % 5];
+    e.state = next;
+    if (next === "rest") { e.t = e.rage ? 2.4 : 3; return; }
+    if (next === "aim") { e.face = p.x < W / 2 ? -1 : 1; e.lane = clamp(p.y + 24, 230, low); e.t = 0.95; e.volleys = e.rage ? 2 : 1; return cackle(); } // startet auf der Seite, die weiter weg ist
+    if (next === "vanish") { e.t = 0.4; witchSmoke(e.x, e.y, 26); return cackle(); }
+    e.t = 0.55; e.volleys = next === "potions" ? (e.rage ? 5 : 3) : e.rage ? 3 : 2;
+    sound(260, 520, 0.45, "triangle", 0.07);
+  } else if (e.state === "vanish") { // taucht dreimal auf, aber nur eine ist echt
+    const mid = clamp(p.x, 480, W - 480), real = Math.floor(rand(0, 3));
+    for (let i = 0; i < 3; i++) {
+      const x = mid + (i - 1) * 380; witchSmoke(x, 440, 18);
+      if (i === real) Object.assign(e, { x, y: 440, vx: 0 });
+      else { addEnemy({ type: "decoy", x, y: 440 }); enemies[enemies.length - 1].phase = e.phase; }
+    }
+    e.state = "mirror"; e.volleys = e.rage ? 4 : 3; e.t = 0.9; sound(90, 500, 0.35, "sawtooth", 0.05);
+  } else if (e.state === "mirror") {
+    if (e.volleys-- <= 0) { e.state = "move"; e.t = 0.7; return; } // die übrigen Trugbilder lösen sich auf
+    curse(e); for (const o of enemies) if (o.type === "decoy" && o.hp > 0) curse(o);
+    e.t = 1.05; sound(500, 1300, 0.25, "sine", 0.06);
+  } else if (e.state === "potions") {
+    lob(e.x + e.face * 34, e.y - 96, p.x + p.vx * 0.25 + rand(-50, 50), p.y, 0.9, FLASK);
+    sound(500, 900, 0.12, "triangle", 0.06);
+    if (--e.volleys > 0) e.t = e.rage ? 0.28 : 0.42; else { e.state = "move"; e.t = e.rage ? 1 : 1.4; }
+  } else { // Mangrovenwurzeln in zwei versetzten Reihen: immer in die Lücken gehen
+    for (let x = LEFT + 40 + (e.volleys % 2) * 75; x < RIGHT - 20; x += 150) shots.push({ x, y: FLOOR - 4, vx: 0, vy: 0, r: 0, pillar: true, root: true, quiet: x > LEFT + 120, fixed: true, mine: false, wait: ROOT_WAIT, life: 0.45 });
+    kick(4); sound(70, 130, 0.7, "sawtooth", 0.06);
+    if (--e.volleys > 0) e.t = 1.2; else { e.state = "move"; e.t = e.rage ? 1.3 : 1.7; }
+  }
+}
+function updateDecoy(e) { // schwebt auf der Stelle, bis die echte Hexe weiterzieht
+  e.face = Math.sign(p.x - e.x) || 1; e.y = 440 + Math.sin(e.phase * 2.4) * 14;
+  if (!enemies.some(o => o.type === "witch" && o.state === "mirror")) { e.hp = 0; witchSmoke(e.x, e.y, 16); }
+}
 function pillar(x) {
   shots.push({ x: clamp(x, LEFT + 26, RIGHT - 26), y: FLOOR - 4, vx: 0, vy: 0, r: 0, pillar: true, fixed: true, mine: false, wait: 0.7, life: 0.45 });
 }
 const PILLAR = 225; // Höhe der Sandsäulen
 function erupt(s) { // Vorwarnung vorbei: Säule bricht aus oder Strahl brennt
-  if (s.pillar) { burst(s.x, FLOOR - 10, "#e8c98a", 16, 560); kick(5); sound(150, 60, 0.25, "sawtooth", 0.06); }
+  if (s.root) { burst(s.x, FLOOR - 10, "#6b4a2c", 8, 460); if (!s.quiet) { kick(8); sound(130, 45, 0.35, "sawtooth", 0.08); } }
+  else if (s.pillar) { burst(s.x, FLOOR - 10, "#e8c98a", 16, 560); kick(5); sound(150, 60, 0.25, "sawtooth", 0.06); }
   else if (s.ray && !s.quiet) { kick(9); sound(1400, 180, 0.4, "sawtooth", 0.07); }
 }
 function touchesPlayer(s) {
+  if (s.puddle) return Math.abs(s.x - p.x) < s.r + 6 && p.grounded && Math.abs(p.y - s.y) < 6;
   if (s.pillar) return Math.abs(s.x - p.x) < p.w / 2 + 20 && p.y > FLOOR - PILLAR;
   const dx = p.x - s.x, dy = p.y - 27 - s.y;
   if (s.ray) return dx * Math.cos(s.ang) + dy * Math.sin(s.ang) > 0 && Math.abs(dy * Math.cos(s.ang) - dx * Math.sin(s.ang)) < 26;
@@ -1366,23 +1479,27 @@ function updateEnemy(e, dt) {
   if (e.type === "frost") updateFrost(e, dt);
   else if (e.type === "gladiator") updateGladiator(e, dt);
   else if (e.type === "pharaoh") updatePharaoh(e, dt);
+  else if (e.type === "witch") updateWitch(e, dt);
+  else if (e.type === "decoy") updateDecoy(e);
   else if (roleOf(e) === "flyer") {
     if (e.stun > 0) { if (e.state !== "move") { e.state = "move"; e.t = 1.2; } } // ein Treffer bricht den Sturzflug ab
     else if (e.state === "windup") { // Geier: kurz in der Luft stehen, dann auf den Spieler herabstürzen
       e.vx = approach(e.vx, 0, 900 * dt); e.vy = approach(e.vy, -60, 600 * dt); e.face = dir;
       if ((e.t -= dt) <= 0) {
         const a = Math.atan2(p.y - 27 - cy, dx), v = 640 * quick();
-        e.vx = Math.cos(a) * v; e.vy = Math.sin(a) * v; e.state = "dive"; e.t = 0.8; sound(1100, 300, 0.4, "sawtooth", 0.04);
+        e.vx = Math.cos(a) * v; e.vy = Math.sin(a) * v; e.tilt = Math.atan2(Math.sin(a), Math.abs(Math.cos(a))); e.state = "dive"; e.t = e.type === "mosquito" ? 0.36 : 0.8; sound(1100, 300, e.t / 2, "sawtooth", 0.04);
       }
     } else if (e.state === "dive") {
-      if ((e.t -= dt) <= 0 || e.y >= FLOOR - 2) { e.state = "move"; e.t = rand(1.9, 2.8) / quick(); }
+      if ((e.t -= dt) <= 0 || e.y >= FLOOR - 2) {
+        if (e.type === "mosquito" && --e.volleys > 0) { e.state = "windup"; e.t = 0.32; } else { e.state = "move"; e.t = rand(1.9, 2.8) / quick(); }
+      }
     } else {
       const tx = p.x + Math.sin(e.phase * 0.8) * 260, ty = clamp(p.y - 230, 110, 420) + Math.sin(e.phase * 3) * 20;
       e.vx = approach(e.vx, clamp((tx - e.x) * 1.5, -170 * quick(), 170 * quick()), 600 * dt);
       e.vy = approach(e.vy, clamp((ty - e.y) * 1.5, -140, 140), 600 * dt);
       e.face = dir; e.t -= dt;
-      if (e.t <= 0 && e.type === "vulture") {
-        if (Math.abs(dx) < 560) { e.state = "windup"; e.t = 0.5; sound(500, 900, 0.3, "triangle", 0.05); } else e.t = 0.3;
+      if (e.t <= 0 && (e.type === "vulture" || e.type === "mosquito")) {
+        if (Math.abs(dx) < 560) { e.state = "windup"; e.t = 0.5; e.volleys = 3; sound(500, 900, 0.3, "triangle", 0.05); } else e.t = 0.3;
       } else if (e.t <= 0) {
         e.t = rand(1.9, 2.8) / quick();
         const a = Math.atan2(p.y - 27 - cy, dx), v = 330 * quick();
@@ -1394,7 +1511,23 @@ function updateEnemy(e, dt) {
     e.y = clamp(e.y + e.vy * dt, 60, FLOOR);
   } else {
     const belly = e.state === "ready" || e.state === "slide" || e.state === "getup"; // Pinguin: ausholen, rutschen, aufstehen
-    if (belly && e.stun > 0) { e.state = "move"; e.t = 1.2; } // ein Treffer wirft ihn aus der Bahn
+    const tongue = e.state === "gulp" || e.state === "lick"; // Frosch: Maul auf, Zunge raus
+    if ((belly || tongue) && e.stun > 0) { e.state = "move"; e.t = 1.2; } // ein Treffer wirft ihn aus der Bahn
+    else if (tongue) {
+      e.t -= dt; e.vx = approach(e.vx, 0, 1500 * dt);
+      if (e.state === "lick") for (const q of active()) as(q, () => {
+        const reach = (p.x - e.x) * e.face; if (reach > 0 && reach < tongueLength(e) + p.w / 2 && Math.abs(p.y - 27 - (e.y - 18)) < 32) hurtPlayer(e.x);
+      });
+      if (e.t <= 0 && e.state === "gulp") { e.state = "lick"; e.t = LICK; sound(300, 1200, 0.16, "square", 0.04); }
+      else if (e.t <= 0) { e.state = "move"; e.t = rand(0.5, 1); }
+    } else if (e.type === "frog" && e.stun <= 0) { // bewegt sich nur in Sprüngen
+      e.t -= dt;
+      if (e.grounded) {
+        e.face = dir; e.vx = approach(e.vx, 0, 2200 * dt);
+        if (e.t <= 0 && Math.abs(p.y - e.y) < 45 && Math.abs(dx) < 200 && !e.licked) { e.licked = true; e.state = "gulp"; e.t = 0.42; sound(150, 90, 0.3, "square", 0.05); }
+        else if (e.t <= 0) { e.licked = false; e.drop = p.y > e.y + 60 ? 1 : 0; e.vy = p.y < e.y - 60 ? -900 : -540; e.vx = dir * rand(240, 340) * quick(); e.t = rand(0.65, 1.1); }
+      }
+    }
     else if (belly) {
       e.t -= dt;
       if (e.state === "slide") {
@@ -1429,7 +1562,10 @@ function updateEnemy(e, dt) {
           e.state = "charge"; e.t = 0.9;
           if (e.base && (e.step = 1 - (e.step || 0))) { // Yeti und Golem greifen abwechselnd aus der Ferne an und stürmen los
             e.state = "rest"; e.t = 1;
-            if (e.type === "yeti") {
+            if (e.type === "crocodile") { // Schwanzschlag schleudert drei Schlammklumpen im Bogen
+              for (const d of [-130, 0, 130]) lob(e.x - e.face * 30, e.y - 50, p.x + d, p.y - 20, 0.85, { mud: true, goo: "#6b4a2c" });
+              sound(200, 70, 0.25, "sawtooth", 0.07);
+            } else if (e.type === "yeti") {
               const a = Math.atan2(p.y - 27 - cy, dx), v = 400 * quick();
               for (const d of [-0.22, 0, 0.22]) shots.push({ x: e.x + e.face * 30, y: cy - 10, vx: Math.cos(a + d) * v, vy: Math.sin(a + d) * v, r: 12, mine: false, life: 4, snow: true });
               sound(260, 90, 0.2, "triangle", 0.09);
@@ -1449,8 +1585,9 @@ function updateEnemy(e, dt) {
     }
     e.vy = Math.min(e.vy + CFG.gravity * dt, CFG.maxFall);
     moveBody(e, dt);
+    if (e.type === "frog") e.air = e.grounded ? undefined : true; // fürs Zeichnen
   }
-  if (e.state === "enter" || e.state === "vanish" || (e.boss && e.state === "rest")) return; // Boss ist hier harmlos
+  if (e.type === "decoy" || e.state === "aim" || e.state === "enter" || e.state === "vanish" || (e.boss && e.state === "rest")) return; // Boss ist hier harmlos
   for (const q of active()) as(q, () => touchEnemy(e));
 }
 function targetOf(e, dt) { // bleibt eine Weile bei einem Ziel, statt ständig zu wechseln
@@ -1619,6 +1756,8 @@ function updateScarf(dt) {
 function shotTrail(s, dt) {
     if (s.cloud) { if (Math.random() < dt * 30) { const a = rand(0, 7), r = rand(0, s.r); wisp(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6, rand(-15, 15), rand(-40, -10), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.5, 1), { grow: rand(8, 18) }); } return; }
     if (s.small && Math.random() > 0.3) return; // kleine Geschosse ziehen nur wenige Funken
+    if (s.goo && !s.mud && Math.random() < dt * 40) wisp(s.x + rand(-5, 5), s.y + rand(-5, 5), -s.vx * 0.05, rand(-40, 0), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.25, 0.5), { grow: rand(4, 9) });
+    if (s.puddle && Math.random() < dt * 14) wisp(s.x + rand(-s.r, s.r) * 0.8, s.y - 4, rand(-8, 8), rand(-70, -30), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.4, 0.8), { grow: rand(3, 8) });
     if (s.moon && Math.random() < dt * 70) wisp(s.x + rand(-6, 6), s.y + (s.small ? rand(-6, 6) : rand(-26, 26)), -s.vx * 0.05, rand(-20, 20), SPARKS.moon[Math.floor(rand(0, 3))], rand(0.2, 0.45), { grow: rand(3, 8) });
     if (s.rune && Math.random() < dt * 60) wisp(s.x + rand(-9, 9), s.y + rand(-9, 9), s.vx * 0.06, s.vy * 0.06, pickColor(RUNE), rand(0.25, 0.5), { grow: rand(7, 14) }); // Frostnebel der Frostrune
     if (s.ice && s.mine) { // Schweif aus Eissplittern
@@ -1673,6 +1812,8 @@ function cosmetics(dt) { // läuft auch beim Gast
   for (const q of parts) { q.life -= dt; q.vy += (q.g ?? 700) * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
   for (const e of enemies) if (e.psn > 0 && Math.random() < dt * 14) wisp(e.x + rand(-e.w / 2, e.w / 2), e.y - rand(0, e.h), rand(-15, 15), rand(-90, -30), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.4, 0.8), { grow: rand(4, 9) });
   for (const e of enemies) if (e.chill > 0 && Math.random() < dt * 12) wisp(e.x + rand(-e.w / 2, e.w / 2), e.y - rand(0, e.h), rand(-10, 10), rand(20, 70), SPARKS.ice[Math.floor(rand(1, 3))], rand(0.3, 0.6), { r: rand(2, 4) });
+  if (mode === "play") for (const e of enemies) if (e.state === "sweep" && Math.random() < dt * 60) // grüner Schweif hinter dem Besen
+    wisp(e.x - e.face * 80, e.y - 28 + rand(-8, 8), -e.face * rand(30, 160), rand(-40, 40), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.3, 0.6), { grow: rand(6, 14) });
   if (mode === "play") for (const e of enemies) if (e.state === "slide" && Math.random() < dt * 90) { // Schnee spritzt hinter dem Pinguin hoch
     const x = e.x - e.face * rand(4, 26), life = rand(0.25, 0.55);
     if (Math.random() < 0.4) wisp(x, e.y - 5, -e.face * rand(20, 120), rand(-60, -15), "#ffffff", life, { grow: rand(8, 17) });
@@ -1718,7 +1859,9 @@ function update(dt) {
       for (const e of enemies) { const d = Math.hypot(e.x - s.x, e.y - e.h / 2 - s.y); if (e.hp > 0 && d < near) { near = d; to = e; } }
       if (to) { const a = Math.atan2(s.vy, s.vx), b = a + clamp(angDiff(Math.atan2(to.y - to.h / 2 - s.y, to.x - s.x), a), -s.seek * dt, s.seek * dt), v = Math.hypot(s.vx, s.vy); s.vx = Math.cos(b) * v; s.vy = Math.sin(b) * v; }
     }
+    if (s.fall && !s.mine) s.vy += s.fall * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+    if (s.flask && !s.mine && landFlask(s, dt)) continue;
     shotTrail(s, dt);
     if (s.mine) {
       if (s.moon && !s.small) for (const q of active()) if (q.who !== s.by && q.gift <= 0 && Math.hypot(q.x - s.x, q.y - 27 - s.y) < s.r + 34) { q.gift = CFG.guardPause; giveGuard(q, SPARKS.moon[1]); }
@@ -1732,7 +1875,7 @@ function update(dt) {
     } else for (const q of active()) as(q, () => {
       if (s.life > 0 && p.dash <= 0 && p.inv <= 0 && touchesPlayer(s)) { hurtPlayer(s.x); if (!s.fixed) s.life = 0; }
     });
-    if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < 0) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) { const cold = s.ice || s.snow; burst(s.x, s.y, cold ? "#d8f6ff" : "#ff8a3c", cold ? 9 : 5, cold ? 240 : 150); } s.life = 0; }
+    if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < 0) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) { const cold = s.ice || s.snow; burst(s.x, s.y, s.goo || (cold ? "#d8f6ff" : "#ff8a3c"), cold ? 9 : 5, cold ? 240 : 150); } s.life = 0; }
   }
   shots = shots.filter(s => s.life > 0);
   enemies = enemies.filter(e => e.hp > 0);
@@ -1815,6 +1958,43 @@ function paintDesert(b) {
     b.fillStyle = "#5f3620"; for (let i = 0; i < 5; i++) { const y = 418 + i * 40; if (i % 2) { b.beginPath(); b.arc(x, y + 6, 6, 0, 7); b.fill(); } else { b.fillRect(x - 7, y, 14, 4); b.fillRect(x - 2, y, 4, 15); } }
   }
 }
+function skySwamp(b) {
+  const sky = b.createLinearGradient(0, 0, 0, FLOOR);
+  sky.addColorStop(0, "#7fb9a0"); sky.addColorStop(0.7, "#dbe6a6"); sky.addColorStop(1, "#eef0bd");
+  b.fillStyle = sky; b.fillRect(0, 0, VW, H);
+  b.fillStyle = "#f7f9d8"; b.beginPath(); b.arc(790, 190, 66, 0, 7); b.fill();
+}
+function paintSwamp(b) {
+  // Mangrove: Stelzwurzeln tragen den Stamm über dem Wasser, darüber eine flache Krone
+  const tree = (x, foot, s, wood, leaf, light) => {
+    b.strokeStyle = wood; b.lineCap = "round";
+    for (let i = -4; i <= 4; i++) {
+      if (!i) continue;
+      const reach = i * 24 * s, top = foot - (150 - Math.abs(i) * 17) * s; b.lineWidth = (11 - Math.abs(i)) * s;
+      b.beginPath(); b.moveTo(x, top); b.quadraticCurveTo(x + reach * 0.95, top + 4 * s, x + reach, foot); b.stroke();
+    }
+    b.lineWidth = 24 * s; b.beginPath(); b.moveTo(x, foot - 112 * s); b.quadraticCurveTo(x - 14 * s, foot - 200 * s, x + 8 * s, foot - 285 * s); b.stroke();
+    for (const [dx, dy] of [[-88, -300], [92, -312]]) { b.lineWidth = 11 * s; b.beginPath(); b.moveTo(x, foot - 215 * s); b.quadraticCurveTo(x + dx * 0.3 * s, foot + dy * 0.92 * s, x + dx * s, foot + dy * s); b.stroke(); }
+    for (const [color, up, k] of [[leaf, 0, 1], [light, 14, 0.8]]) {
+      b.fillStyle = color;
+      for (const [dx, dy, rx, ry] of [[-105, -306, 62, 30], [-45, -334, 72, 38], [35, -342, 78, 40], [108, -314, 66, 31], [0, -306, 96, 26]]) { b.beginPath(); b.ellipse(x + dx * s, foot + (dy - up) * s, rx * k * s, ry * k * s, 0, 0, 7); b.fill(); }
+    }
+    b.strokeStyle = leaf; b.lineWidth = 3 * s; // hängende Ranken
+    for (let i = 0; i < 6; i++) { const vx = x + (-120 + i * 47) * s, l = (34 + (i * 29 % 50)) * s; b.beginPath(); b.moveTo(vx, foot - 300 * s); b.quadraticCurveTo(vx + 7 * s, foot - 300 * s + l * 0.6, vx, foot - 300 * s + l); b.stroke(); }
+  };
+  for (const [x, s] of [[70, 1], [330, 1.12], [600, 0.95], [905, 1.1], [1190, 1.02]]) tree(x, 545, s, "#9dbb8c", "#8db98a", "#a3c996");
+  b.fillStyle = "rgba(238,240,189,.45)"; b.fillRect(0, 440, VW, 60); // Nebel
+  b.fillStyle = "#6fa58c"; b.fillRect(0, 540, VW, FLOOR - 540);
+  b.fillStyle = "#8fc0a0"; for (let i = 0; i < 34; i++) b.fillRect((i * 173) % VW, 548 + (i * 31) % 78, 40 + (i * 37) % 70, 3);
+  for (const [x, s] of [[200, 1.15], [735, 1.05], [1085, 1.2]]) tree(x, 612, s, "#6d6a48", "#4f8d5c", "#68a868");
+  b.fillStyle = "#5a977c"; b.fillRect(0, 606, VW, FLOOR - 606);
+  // Atemwurzeln, Schilf und Seerosen direkt hinter der Arena
+  for (let i = 0; i < 30; i++) {
+    const x = i * 44 + (i * 17 % 20), h = 16 + (i * 23 % 34);
+    b.fillStyle = i % 3 ? "#5c6b3f" : "#486b3f"; b.beginPath(); b.moveTo(x, FLOOR); b.lineTo(x + 4, FLOOR - h); b.lineTo(x + 9, FLOOR); b.fill();
+  }
+  for (const x of [410, 560, 930]) { b.fillStyle = "#79b85a"; b.beginPath(); b.ellipse(x, 598, 26, 6, 0, 0.35, 6); b.lineTo(x, 598); b.fill(); b.fillStyle = "#f7d6e6"; b.beginPath(); b.arc(x - 4, 592, 6, 0, 7); b.fill(); }
+}
 // Jede Karte gehört zu einem Boss. Nach dem Sieg kommt die nächste, danach geht es von vorn los.
 const MAPS = [
   {
@@ -1831,6 +2011,11 @@ const MAPS = [
     name: "Tal der Pyramiden", boss: "pharaoh", monsters: { walker: "scorpion", flyer: "vulture", brute: "golem" }, sky: skyDesert, paint: paintDesert, period: 760,
     ground: "#7b4a2b", top: "#ffe3a0", wall: "#5f3620", joint: "#8a5a36", dust: "#e8c98a", slash: "#ffffff",
     platforms: [{ x: 150, y: 400, w: 220 }, { x: 910, y: 400, w: 220 }, { x: 470, y: 480, w: 340 }],
+  },
+  {
+    name: "Mangrovensumpf", boss: "witch", monsters: { walker: "frog", flyer: "mosquito", brute: "crocodile" }, sky: skySwamp, paint: paintSwamp, period: 760,
+    ground: "#4a3a2a", top: "#8fbf4a", wall: "#3a2f24", joint: "#5a4a34", dust: "#a08a5c", slash: "#ffffff", vines: true,
+    platforms: [{ x: 140, y: 500, w: 220 }, { x: 910, y: 365, w: 230 }, { x: 480, y: 432, w: 310 }],
   },
 ];
 function sheet(w, paint) { const c = document.createElement("canvas"); c.width = w; c.height = H; paint(c.getContext("2d")); return c; }
@@ -1854,6 +2039,9 @@ function buildMap(m) { // baut die Karte in der aktuellen Breite W
     b.fillStyle = m.ground; b.fillRect(f.x, f.y, f.w, 22);
     if (m.ice) for (let x = 6, i = 0; x < f.w - 14; x += 18, i++) {
       b.beginPath(); b.moveTo(f.x + x, f.y + 22); b.lineTo(f.x + x + 14, f.y + 22); b.lineTo(f.x + x + 7, f.y + 34 + (i * 7 % 4) * 5); b.fill();
+    } else if (m.vines) { // Baumstamm mit herabhängenden Ranken
+      b.fillStyle = m.joint; b.fillRect(f.x + 12, f.y + 13, f.w - 40, 3);
+      for (let x = 12, i = 0; x < f.w - 8; x += 26, i++) { const l = 14 + (i * 19 % 30); b.fillStyle = "#4f7d2c"; b.fillRect(f.x + x, f.y + 20, 3, l); b.beginPath(); b.ellipse(f.x + x + 2, f.y + 20 + l, 5, 7, 0, 0, 7); b.fill(); }
     } else { b.fillRect(f.x + 18, f.y + 22, 14, 14); b.fillRect(f.x + f.w - 32, f.y + 22, 14, 14); }
     b.fillStyle = m.top; b.fillRect(f.x, f.y, f.w, 6);
   }
@@ -2055,6 +2243,90 @@ function drawPharaoh(e) {
   if (cast && st !== "beam") { g.fillStyle = "rgba(255,224,138,.6)"; g.beginPath(); g.arc(58, -132 + up, 22 + Math.sin(time * 30) * 4, 0, 7); g.fill(); }
   g.restore();
 }
+function drawWitch(e) {
+  const hit = e.flash > 0, c = col => hit ? "#ffffff" : col, st = e.state, ghost = e.type === "decoy";
+  const robe = c("#4a2566"), light = c("#7a45a3"), dark = c("#24152b"), skin = c("#8fbf5a"), shade = c("#6b9a42"), hair = c("#d9dcc6"), wood = c("#8a5a33"), straw = c("#e0b355"), glow = "#b8f05a";
+  const rest = st === "rest", sweep = st === "sweep", aim = st === "aim", cast = ghost || ["potions", "roots", "mirror"].includes(st), wave = Math.sin(time * 6) * 5;
+  if (aim) { // Warnlinie auf der Flugbahn
+    g.fillStyle = `rgba(74,37,102,${0.45 + 0.2 * Math.sin(time * 30)})`; const y = e.lane - 58;
+    for (let x = LEFT; x < RIGHT; x += 46) g.fillRect(x + (time * 200 * e.face % 46 + 46) % 46, y - 4, 28, 8);
+  }
+  g.save(); g.translate(e.x + (aim || (cast && !ghost && st !== "mirror") ? Math.sin(time * 60) * 1.5 : 0), e.y);
+  if (!rest && !ghost && st !== "vanish") { g.fillStyle = "rgba(36,21,43,.28)"; g.beginPath(); g.ellipse(0, FLOOR - e.y + 5, 52, 7, 0, 0, 7); g.fill(); } // nur die echte Hexe wirft einen Schatten
+  if (st === "vanish") { const k = clamp(e.t / 0.4, 0, 1); g.scale(k, 0.4 + k * 0.6); g.globalAlpha = k; }
+  g.scale(e.face, 1);
+  if (rest) g.translate(0, 20); else if (sweep) g.rotate(0.1);
+  if (sweep) for (const [y, l] of [[-100, 60], [-66, 90], [-20, 70]]) poly("rgba(200,245,138,.75)", -70, y - 3, -70 - l - wave * 3, y, -70, y + 3);
+  // Umhang weht nach hinten
+  const back = sweep ? 40 : 8 + Math.abs(e.vx || 0) * 0.05;
+  poly(dark, -8, -92, 8, -88, -8, -34, -46 - back, -28 + wave, -34 - back, -46 - wave * 0.5, -52 - back, -58 + wave);
+  // Besen
+  g.save(); if (rest) { g.translate(0, 2); g.rotate(0.03); }
+  poly(wood, -62, -31, 64, -40, 70, -36, 64, -33, -62, -24);
+  poly(straw, -56, -34, -66, -38, -104, -44 + wave * 0.4, -96, -34, -108, -28, -96, -22, -102, -12 - wave * 0.4, -66, -20, -56, -22); poly(c("#b3202c"), -66, -38, -58, -36, -58, -20, -66, -19);
+  g.restore();
+  // Bein mit spitzem Schuh, Gewand
+  if (!rest) { poly(c("#e8ddc6"), 6, -36, 18, -36, 26, -10, 17, -8); poly(c("#b3202c"), 9, -30, 21, -30, 23, -24, 11, -24); poly(c("#b3202c"), 14, -19, 24, -20, 25, -14, 16, -13); poly(dark, 15, -11, 27, -13, 31, -6, 45, -9, 40, 1, 17, 1); }
+  poly(robe, -14, -92, 16, -92, 24, -40, 22, -24, 8, -30, -4, -18, -16, -28, -30, -18, -26, -44); poly(light, 4, -92, 16, -92, 24, -40, 22, -24, 10, -30);
+  poly(c("#f2b632"), -21, -58, 21, -60, 22, -52, -23, -50); poly(c("#24152b"), 2, -62, 13, -62, 13, -49, 2, -49);
+  // Hinterer Arm hält den Besen
+  g.strokeStyle = robe; g.lineCap = "round"; g.lineWidth = 12; g.beginPath(); g.moveTo(-6, -84); g.lineTo(18, -58); g.stroke();
+  g.fillStyle = skin; g.beginPath(); g.arc(28, -40, 6, 0, 7); g.fill(); g.strokeStyle = skin; g.lineWidth = 7; g.beginPath(); g.moveTo(19, -56); g.lineTo(27, -42); g.stroke();
+  // Kopf: Haare, langes Kinn, krumme Nase mit Warze
+  g.save(); g.translate(rest ? 5 : 0, rest ? 9 : 0); if (rest) g.rotate(0.12);
+  poly(hair, -12, -118, 4, -122, -4, -92, -14, -76 + wave * 0.4, -18, -88, -28, -78 - wave * 0.4, -24, -98);
+  poly(skin, -8, -120, 20, -120, 23, -106, 19, -95, 21, -86, 8, -90, -6, -98); poly(shade, -8, -120, 0, -120, 1, -93, -6, -98);
+  poly(skin, 18, -112, 40, -102, 35, -97, 27, -99, 18, -101); g.fillStyle = shade; g.beginPath(); g.arc(30, -107, 3, 0, 7); g.fill();
+  if (rest) poly(dark, 7, -110, 17, -110, 17, -107, 7, -107);
+  else { poly(dark, 3, -116, 19, -111, 19, -107, 4, -110); g.fillStyle = e.rage ? "#ff4b3e" : "#fff36b"; g.beginPath(); g.arc(12, -107, 4, 0, 7); g.fill(); g.fillStyle = dark; g.fillRect(12, -109, 2.5, 4); }
+  poly(dark, 9, -95, 21, -97, 18, -91, 11, -91); if (!rest) poly("#fff6cf", 14, -96, 17, -96, 16, -92);
+  // Krummer Hut
+  poly(dark, -34, -116, -6, -124, 20, -126, 44, -121, 24, -115, -8, -113);
+  poly(robe, -14, -120, 24, -122, 14, -146, 4, -166, -12, -178, -34, -174 + wave * 0.5, -16, -164, -11, -146); poly(light, 8, -121, 24, -122, 14, -146, 4, -166, -4, -172, 2, -150);
+  poly(c("#7ddc3f"), -13, -128, 21, -130, 24, -122, -14, -120); poly(c("#f2b632"), 3, -131, 14, -132, 14, -120, 3, -119);
+  g.restore();
+  // Vorderer Arm: beim Zaubern erhoben, mit leuchtendem Gift
+  const up = cast ? -1 : rest ? 1 : sweep ? 0.1 : 0.35, hx = 40, hy = -78 + up * 26;
+  g.strokeStyle = light; g.lineWidth = 12; g.beginPath(); g.moveTo(8, -84); g.lineTo(25, -80 + up * 12); g.stroke();
+  g.strokeStyle = skin; g.lineWidth = 7; g.beginPath(); g.moveTo(27, -80 + up * 13); g.lineTo(hx, hy); g.stroke();
+  if (cast) { g.fillStyle = "rgba(184,240,90,.4)"; g.beginPath(); g.arc(hx + 4, hy - 12, 19 + Math.sin(time * 24) * 4, 0, 7); g.fill(); g.fillStyle = glow; g.beginPath(); g.arc(hx + 4, hy - 12, 9, 0, 7); g.fill(); g.fillStyle = "#fbffe6"; g.beginPath(); g.arc(hx + 2, hy - 14, 4, 0, 7); g.fill(); }
+  g.restore();
+  if (rest) for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(e.x + e.face * 8 + Math.cos(a) * 34, e.y - 158 + Math.sin(a) * 9, 4.5, 0, 7); g.fill(); } // Sternchen
+}
+function drawFlask(s) {
+  g.save(); g.translate(s.x, s.y); g.rotate(s.mine ? Math.atan2(s.vy, s.vx) + 1.57 : time * 9);
+  g.fillStyle = "#24152b"; g.beginPath(); g.arc(0, 4, 14, 0, 7); g.fill(); g.fillRect(-6, -18, 12, 14);
+  g.fillStyle = s.mine ? "#ffffff" : "#8ed43f"; g.beginPath(); g.arc(0, 4, 11, 0, 7); g.fill(); g.fillStyle = "#e6ffd0"; g.fillRect(-3, -14, 6, 9); g.beginPath(); g.arc(-4, 0, 3.5, 0, 7); g.fill();
+  poly("#b98a4c", -6, -23, 6, -23, 5, -16, -5, -16); g.restore();
+}
+function drawPuddle(s) {
+  const k = Math.min(1, s.life * 2.5, (2.6 - s.life) * 8 + 0.2), w = s.r * k;
+  for (const [color, a, b] of [["#2f5d1f", 1, 9], ["#7ddc3f", 0.88, 6], ["#d4ff9a", 0.5, 2.5]]) { g.fillStyle = color; g.beginPath(); g.ellipse(s.x, s.y + 1, w * a, b * k, 0, 0, 7); g.fill(); }
+  for (let i = 0; i < 3; i++) { const t = (time * 1.3 + i / 3) % 1; g.fillStyle = "#7ddc3f"; g.beginPath(); g.arc(s.x + (i - 1) * w * 0.55, s.y - 2 - t * 9, 5 * (1 - t) * k, 0, 7); g.fill(); }
+}
+function drawHex(s) { // Irrlicht mit flackerndem Schweif
+  const f = Math.sin(time * 40) * 4;
+  g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
+  poly("#4a2566", 8, -14, -14, -13, -34 - f, 0, -14, 13, 8, 14); poly(s.mine ? "#ffffff" : "#8ed43f", 6, -10, -12, -8, -25 + f, 0, -12, 8, 6, 10);
+  g.fillStyle = "#4a2566"; g.beginPath(); g.arc(4, 0, 15, 0, 7); g.fill(); g.fillStyle = s.mine ? "#ffffff" : "#c8f58a"; g.beginPath(); g.arc(4, 0, 11, 0, 7); g.fill();
+  g.fillStyle = "#4a2566"; g.fillRect(5, -7, 5, 5); g.fillRect(5, 2, 5, 5); g.restore();
+}
+function drawRoot(s) { // Wurzel schießt aus dem Schlamm
+  if (s.wait > 0) {
+    const k = 1 - s.wait / ROOT_WAIT;
+    g.fillStyle = "rgba(74,37,102,.16)"; g.fillRect(s.x - 24, FLOOR - PILLAR, 48, PILLAR);
+    for (let i = 0; i < 4; i++) { const h = (5 + 20 * k) * (0.6 + 0.4 * Math.sin(time * 26 + i * 2)); poly("#4a3a2a", s.x - 26 + i * 13, FLOOR, s.x - 19 + i * 13, FLOOR - h, s.x - 13 + i * 13, FLOOR); }
+    return;
+  }
+  const t = 1 - s.life / 0.45, h = PILLAR * Math.min(1, t * 6) * (t > 0.7 ? (1 - t) / 0.3 : 1);
+  const bend = y => Math.sin(y / 46 + s.x) * 9;
+  for (const [color, w, o] of [["#33261a", 24, 0], ["#7d5836", 18, 0], ["#a87c4c", 6, -7]]) {
+    const pts = []; for (let i = 0; i <= 7; i++) pts.push(s.x + o + bend(h * i / 7) - w * (1 - i / 7.6), FLOOR - h * i / 7);
+    for (let i = 7; i >= 0; i--) pts.push(s.x + o + bend(h * i / 7) + w * (1 - i / 7.6), FLOOR - h * i / 7);
+    poly(color, ...pts);
+  }
+  for (const [k, d] of [[0.35, 1], [0.6, -1]]) { const y = FLOOR - h * k, x = s.x + bend(h * k); poly("#33261a", x, y + 7, x + d * 34, y - 16, x, y - 7); poly("#8fbf4a", x + d * 28, y - 14, x + d * 42, y - 25, x + d * 40, y - 11); }
+}
 function drawScarab(s) {
   const f = Math.sin(time * 55) * 6;
   g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
@@ -2185,10 +2457,52 @@ const CREATURES = {
     g.strokeStyle = dark; g.lineWidth = 2; g.beginPath(); g.moveTo(-31, -48); g.lineTo(-20, -44); g.lineTo(-23, -34); g.moveTo(31, -28); g.lineTo(23, -32); g.stroke();
   },
 };
+// Monster im Mangrovensumpf
+Object.assign(CREATURES, {
+  frog(e, c) {
+    const air = !!e.air, gulp = e.state === "gulp", lick = e.state === "lick", main = c(e.color), light = c("#c4e84f"), belly = c("#f4f7c4"), dark = c("#1b4a2a");
+    if (lick) { // Zunge vor dem Körper
+      const l = tongueLength(e); g.strokeStyle = "#8f2340"; g.lineWidth = 11; g.lineCap = "round"; g.beginPath(); g.moveTo(14, -18); g.lineTo(14 + l, -18); g.stroke(); g.strokeStyle = "#ff7f9a"; g.lineWidth = 6; g.stroke();
+      g.fillStyle = "#8f2340"; g.beginPath(); g.arc(14 + l, -18, 10, 0, 7); g.fill(); g.fillStyle = "#ff7f9a"; g.beginPath(); g.arc(14 + l, -18, 7, 0, 7); g.fill();
+    }
+    if (air) { g.rotate(-0.25); poly(dark, -10, -14, -34, -2, -40, 8, -26, 6, -4, -6); poly(dark, 8, -10, 20, 4, 27, 2, 16, -12); }
+    else { poly(dark, -6, -20, -26, -16, -22, -4, -30, 0, -4, 0); poly(dark, 8, -10, 6, 0, 22, 0, 15, -10); }
+    const breath = gulp ? 5 : Math.sin(e.phase * 5) * 1.2;
+    g.fillStyle = main; g.beginPath(); g.ellipse(0, -15, 21, 14, -0.12, 0, 7); g.fill();
+    g.fillStyle = belly; g.beginPath(); g.ellipse(9, -9, 11 + breath, 7 + breath, 0, 0, 7); g.fill();
+    for (const [x, y, r] of [[-12, -21, 3.5], [-3, -25, 3], [-8, -13, 2.5]]) { g.fillStyle = light; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    if (gulp || lick) { g.fillStyle = "#8f2340"; g.beginPath(); g.ellipse(15, -17, 7, 6, 0, 0, 7); g.fill(); } else poly(dark, 6, -16, 21, -18, 21, -15, 7, -13);
+    for (const x of [3, 14]) { g.fillStyle = main; g.beginPath(); g.arc(x, -29, 7, 0, 7); g.fill(); g.fillStyle = gulp ? "#ff5a4a" : "#ffe27a"; g.beginPath(); g.arc(x + 1, -30, 4.5, 0, 7); g.fill(); g.fillStyle = "#24152b"; g.fillRect(x - 2, -31, 7, 2.5); }
+  },
+  mosquito(e, c) {
+    const wind = e.state === "windup", dive = e.state === "dive", main = c(wind ? "#c23b3b" : e.color), light = c("#a8606a"), f = Math.sin(time * 90) * 10;
+    if (dive) g.rotate(clamp(e.tilt || 0, -1, 1)); else if (wind) g.rotate(-0.25);
+    for (const [a, k] of [[-0.5, f], [0.35, -f]]) { g.save(); g.translate(-2, -24); g.rotate(-1.2 + a + k * 0.05); g.fillStyle = "rgba(244,250,255,.75)"; g.beginPath(); g.ellipse(17, 0, 20, 6.5, 0, 0, 7); g.fill(); g.restore(); }
+    g.strokeStyle = main; g.lineWidth = 2.5; g.lineCap = "round"; g.beginPath(); for (let i = 0; i < 3; i++) { const x = -4 + i * 6; g.moveTo(x, -14); g.lineTo(x - 7, -5); g.lineTo(x - 5 + (dive ? -9 : 0), 4); } g.stroke();
+    // geringelter, voller Hinterleib
+    g.save(); g.translate(-5, -16); g.rotate(-0.35); g.fillStyle = main; g.beginPath(); g.ellipse(-12, 0, 16, 8, 0, 0, 7); g.fill(); g.fillStyle = c("#d8343f"); for (const x of [-21, -14, -7]) g.fillRect(x, -6, 3.5, 12); g.restore();
+    g.fillStyle = main; g.beginPath(); g.arc(2, -19, 9, 0, 7); g.fill(); g.fillStyle = light; g.beginPath(); g.arc(13, -20, 7.5, 0, 7); g.fill();
+    poly(c("#24152b"), 18, -21, 42, -13, 18, -17); g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(15, -22, 4, 0, 7); g.fill();
+  },
+  crocodile(e, c) {
+    const wind = e.state === "windup", charge = e.state === "charge", main = c(wind ? "#c23b3b" : e.color), light = c("#8bab4a"), belly = c("#dcd896"), dark = c("#26381a");
+    const s = charge || e.state === "move" ? Math.sin(e.phase * (charge ? 26 : 8)) * 6 : 0, jaw = charge ? 8 + Math.abs(Math.sin(e.phase * 14)) * 12 : wind ? 13 : 2, tail = wind ? -26 + Math.sin(time * 30) * 8 : Math.sin(e.phase * 4) * 4;
+    for (const [x, k] of [[-28, 1], [18, -1]]) poly(dark, x - 7, -17, x + 8, -17, x + 11 + s * k, 0, x - 6 + s * k, 0); // hintere Beine
+    poly(main, -30, -34, -62, -26 + tail * 0.4, -86, -12 + tail, -60, -10 + tail * 0.4, -30, -10); for (let i = 0; i < 4; i++) { const x = -38 - i * 12, y = -32 + i * 5 + tail * (0.15 + i * 0.2); poly(dark, x - 6, y + 4, x - 2, y - 8, x + 6, y + 1); }
+    g.fillStyle = main; g.beginPath(); g.roundRect(-40, -38, 66, 28, 12); g.fill(); g.fillStyle = belly; g.beginPath(); g.roundRect(-34, -17, 60, 8, 4); g.fill();
+    for (let i = 0; i < 6; i++) poly(dark, -35 + i * 10, -36, -30 + i * 10, -46, -24 + i * 10, -36);
+    for (const [x, k] of [[-20, -1], [26, 1]]) poly(light, x - 7, -18, x + 7, -18, x + 10 + s * k, 0, x - 5 + s * k, 0);
+    // Schnauze mit Zähnen
+    poly(belly, 16, -18, 60, -15 + jaw * 0.4, 58, -9 + jaw * 0.5, 16, -10); for (let i = 0; i < 4; i++) poly("#fff", 30 + i * 8, -16 + jaw * 0.35, 33 + i * 8, -22 + jaw * 0.35, 36 + i * 8, -16 + jaw * 0.35);
+    g.save(); g.translate(18, -22); g.rotate(-jaw * 0.022); poly(main, -4, -16, 14, -14, 46, -5, 46, 4, -4, 6); for (let i = 0; i < 4; i++) poly("#fff", 14 + i * 8, 3, 17 + i * 8, 10, 20 + i * 8, 3); poly(dark, 40, -7, 45, -6, 45, -2, 40, -3);
+    g.fillStyle = main; g.beginPath(); g.arc(6, -16, 8, 0, 7); g.fill(); g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(8, -17, 5, 0, 7); g.fill(); g.fillStyle = "#24152b"; g.fillRect(8, -21, 2.5, 8); g.restore();
+  },
+});
 function drawEnemy(e) {
   if (e.type === "frost") return drawFrost(e);
   if (e.type === "gladiator") return drawGladiator(e);
   if (e.type === "pharaoh") return drawPharaoh(e);
+  if (e.type === "witch" || e.type === "decoy") return drawWitch(e);
   g.save(); g.translate(e.x, e.y); g.scale(e.face, 1);
   if (e.state === "windup") g.translate(Math.sin(time * 70) * 3, 0);
   const { w, h } = e;
@@ -2454,6 +2768,14 @@ function draw() {
   drawFx();
   for (const s of shots) {
     if (s.cloud) continue;
+    if (s.flask) { drawFlask(s); continue; }
+    if (s.puddle) { drawPuddle(s); continue; }
+    if (s.hex) { drawHex(s); continue; }
+    if (s.root) { drawRoot(s); continue; }
+    if (s.mud) { // Schlammklumpen des Krokodils
+      for (const [color, r, o] of [["#33261a", s.r + 3, 0], [s.mine ? "#ffffff" : "#7d5836", s.r, 0], ["#b08a58", s.r * 0.4, -4]]) { g.fillStyle = color; g.beginPath(); g.arc(s.x + o, s.y + o, r, 0, 7); g.fill(); }
+      continue;
+    }
     if (s.ice) { drawIcicle(s); continue; }
     if (s.moon) { drawMoon(s); continue; }
     if (s.snow) { // Schneeball des Yetis
@@ -2537,7 +2859,7 @@ function relay(name, fn) {
 }
 const quiet = fn => (...args) => { quietDepth++; try { return fn(...args); } finally { quietDepth--; } };
 burst = relay("burst", burst); ring = relay("ring", ring); sound = relay("sound", sound); kick = relay("kick", kick);
-gust = relay("gust", gust); sandCloud = relay("sandCloud", sandCloud); zap = relay("zap", zap);
+gust = relay("gust", gust); sandCloud = relay("sandCloud", sandCloud); witchSmoke = relay("witchSmoke", witchSmoke); cackle = relay("cackle", cackle); zap = relay("zap", zap);
 itemFx = relay("itemFx", itemFx); fanfare = relay("fanfare", fanfare);
 { // Diese Töne haben als Vorgabe den laufenden AudioContext, der darf nicht mit auf die Leitung
   const plain = { fireIgnite, fireSwing, iceForm, iceSwing };
@@ -2684,7 +3006,7 @@ function fromGuest(m, seat) {
   else if (m.k === "pick") pick(seat.who, m.i);
 }
 // Um Daten zu sparen, geht nur über die Leitung, was vom Normalwert abweicht und was ein Gast zum Zeichnen braucht
-const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "step", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT"]; // innere Werte der Gegner
+const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "step", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT", "licked", "drip"]; // innere Werte der Gegner
 const PRIVATE = ["guardT", "wardT", "gift", "drain", "leech", "glow", "surge", "combo", "scarf", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
 const slim = q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)));
 const BLANK = { ...slim(newPlayer(0, 0, 0)), gone: true }; // bei allen Geräten gleich, egal wer welchen Charakter gewählt hat
@@ -2693,7 +3015,7 @@ function sendState() {
   lastSent = now();
   for (const o of [...enemies, ...shots]) o.id ??= ++ids;
   send({
-    k: "s", T: lastSent, mode, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots: shots.map(({ dmg, by, chill, cut, tick, bite, pierce, seek, blast, burn, ...seen }) => seen), over: overlayText, picked: picks.map(Boolean), w: W,
+    k: "s", T: lastSent, mode, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots: shots.map(({ dmg, by, chill, cut, tick, bite, pierce, seek, blast, burn, fall, ...seen }) => seen), over: overlayText, picked: picks.map(Boolean), w: W,
     players: players.map(q => q.gone ? {} : Object.fromEntries(Object.entries(slim(q)).filter(([k, v]) => v !== BLANK[k]))),
     enemies: enemies.map(e => Object.fromEntries(Object.entries(e).filter(([k, v]) => k === "type" || (TYPES[e.type][k] !== v && !INNER.includes(k) && !(k === "vx" && !e.boss) && !(k === "flash" && v <= 0))))),
     events: events.splice(0),
