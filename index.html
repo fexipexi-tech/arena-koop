@@ -1160,7 +1160,7 @@ function spawnWave() {
 function addEnemy(s) {
   const d = TYPES[s.type];
   const life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" ? 1 : veteran()));
-  enemies.push({ ...d, hp: life, type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: life, flash: 0, stun: 0, face: 1, t: rand(0.8, 1.8), state: "move", phase: rand(0, 6) });
+  enemies.push({ ...d, hp: life, type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: life, flash: 0, stun: 0, face: 1, t: s.type === "penguin" ? rand(0.1, 0.8) : rand(0.8, 1.8), state: "move", phase: rand(0, 6) }); // Pinguine rutschen bald nach dem Erscheinen los
   burst(s.x, s.y - d.h / 2, d.color, 12);
   if (d.boss) {
     // Bei jeder Wiederkehr hat ein Boss 50 % mehr Leben
@@ -1359,7 +1359,7 @@ function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift (oder eine eigene F
     }
   } else if (!soft) { kick(4, 0.035); sound(420, 160, 0.09); }
 }
-const roleOf = e => e.base || e.type;
+const roleOf = e => e.base || e.type, SLIDE = 0.85; // so lange rutscht der Pinguin
 function updateEnemy(e, dt) {
   e.flash -= dt; e.stun -= dt; e.phase += dt;
   const dx = p.x - e.x, dir = Math.sign(dx) || 1, cy = e.y - e.h / 2;
@@ -1393,17 +1393,26 @@ function updateEnemy(e, dt) {
     e.x = clamp(e.x + e.vx * dt, LEFT + 20, RIGHT - 20);
     e.y = clamp(e.y + e.vy * dt, 60, FLOOR);
   } else {
-    if (e.state === "slide" && e.stun <= 0) { // Pinguin rutscht
-      e.vx = e.face * 440 * quick(); e.t -= dt;
-      if (e.t <= 0 || e.wall) { e.state = "move"; e.t = rand(1.2, 2.4); }
+    const belly = e.state === "ready" || e.state === "slide" || e.state === "getup"; // Pinguin: ausholen, rutschen, aufstehen
+    if (belly && e.stun > 0) { e.state = "move"; e.t = 1.2; } // ein Treffer wirft ihn aus der Bahn
+    else if (belly) {
+      e.t -= dt;
+      if (e.state === "slide") {
+        e.vx = e.face * (240 + 420 * clamp(e.t / SLIDE, 0, 1)) * quick(); // schießt los und wird langsamer
+        if (e.t <= 0 || e.wall) { if (e.wall) burst(e.x + e.face * 20, e.y - 14, "#ffffff", 12, 300); e.state = "getup"; e.t = 0.35; }
+      } else {
+        e.vx = approach(e.vx, 0, 1500 * dt);
+        if (e.t <= 0 && e.state === "getup") { e.state = "move"; e.t = rand(1.2, 2.4); }
+        else if (e.t <= 0) { e.state = "slide"; e.t = SLIDE; e.vy = -230; sound(900, 220, 0.5, "triangle", 0.05); burst(e.x, e.y, "#ffffff", 9, 240); }
+      }
     } else if ((roleOf(e) === "walker" || e.type === "mummy") && e.stun <= 0) {
       e.face = dir;
       const sp = e.type === "mummy" ? 115 : Math.min(130 + wave * 6, 290);
       e.vx = approach(e.vx, dir * sp, (e.grounded ? 900 : 300) * dt);
       e.t -= dt;
-      const level = Math.abs(p.y - e.y) < 70 && Math.abs(dx) < 560;
+      const level = Math.abs(p.y - e.y) < 70 && Math.abs(dx) < (e.type === "penguin" ? 850 : 560);
       if (e.t <= 0 && e.grounded) {
-        if (e.type === "penguin" && level) { e.state = "slide"; e.t = 0.75; sound(700, 260, 0.35, "triangle", 0.05); }
+        if (e.type === "penguin" && level) { e.state = "ready"; e.t = 0.35; sound(420, 760, 0.25, "triangle", 0.05); }
         else {
           e.vy = p.y < e.y - 60 ? -880 : -480; e.t = rand(1.2, 2.4);
           if (e.type === "scorpion" && level) { e.vx = dir * 520 * quick(); sound(240, 700, 0.14, "triangle", 0.05); } // weiter Satz nach vorn
@@ -1664,6 +1673,11 @@ function cosmetics(dt) { // läuft auch beim Gast
   for (const q of parts) { q.life -= dt; q.vy += (q.g ?? 700) * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
   for (const e of enemies) if (e.psn > 0 && Math.random() < dt * 14) wisp(e.x + rand(-e.w / 2, e.w / 2), e.y - rand(0, e.h), rand(-15, 15), rand(-90, -30), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.4, 0.8), { grow: rand(4, 9) });
   for (const e of enemies) if (e.chill > 0 && Math.random() < dt * 12) wisp(e.x + rand(-e.w / 2, e.w / 2), e.y - rand(0, e.h), rand(-10, 10), rand(20, 70), SPARKS.ice[Math.floor(rand(1, 3))], rand(0.3, 0.6), { r: rand(2, 4) });
+  if (mode === "play") for (const e of enemies) if (e.state === "slide" && Math.random() < dt * 90) { // Schnee spritzt hinter dem Pinguin hoch
+    const x = e.x - e.face * rand(4, 26), life = rand(0.25, 0.55);
+    if (Math.random() < 0.4) wisp(x, e.y - 5, -e.face * rand(20, 120), rand(-60, -15), "#ffffff", life, { grow: rand(8, 17) });
+    else parts.push({ x, y: e.y - 3, vx: -e.face * rand(60, 260), vy: rand(-260, -80), life, max: life, r: rand(2, 5), color: Math.random() < 0.5 ? "#ffffff" : "#c4d9f0" });
+  }
   for (const f of fx) if (f.wait > 0) f.wait -= dt; else f.life -= dt;
   fx = fx.filter(f => f.life > 0);
   for (const q of ghosts) q.life -= dt;
@@ -2088,14 +2102,33 @@ function drawBossBar(e) {
 // ---------- Monster der Eis- und der Wüstenkarte ---------- c() färbt bei Treffern weiß
 const CREATURES = {
   penguin(e, c) {
-    const dark = c(e.color), white = c("#f4fbff"), orange = c("#ff9a2e"), slide = e.state === "slide", s = slide ? 0 : Math.sin(e.phase * 11);
-    if (slide) { g.translate(-4, -16); g.rotate(1.35); g.translate(0, 24); }
-    else if (e.t < 0.3) g.scale(1.1, 0.86); // duckt sich vor dem Rutschen
+    const dark = c(e.color), white = c("#f4fbff"), orange = c("#ff9a2e"), st = e.state, slide = st === "slide", ready = st === "ready", s = st === "move" ? Math.sin(e.phase * 11) : 0;
+    // tip: 0 aufrecht, 1 liegt auf dem Bauch
+    const tip = slide ? clamp((SLIDE - e.t) / 0.16, 0, 1) : st === "getup" ? clamp(e.t / 0.3, 0, 1) : 0;
+    if (tip >= 1) { // Rutschen: flach auf dem Bauch, Flügel nach hinten, Füße strampeln
+      const kick = Math.sin(time * 30) * 4, bob = Math.sin(time * 22) * 1.2, flap = Math.sin(time * 26) * 4;
+      if (slide) { // Tempostreifen und Bugwelle aus Schnee
+        for (const [y, l, k] of [[-30, 34, 0], [-20, 50, 1.7], [-10, 40, 3.1]]) { const x = -34 - (time * 260 + k * 30) % 26; poly("rgba(255,255,255,.75)", x, y - 1.5, x - l, y, x, y + 1.5); }
+        poly("#ffffff", 20, 1, 27, -9 - kick, 34, -4, 41, -13 + kick, 46, 1);
+      }
+      g.translate(0, bob);
+      poly(orange, -22, -14, -36, -19 + kick, -38, -13 + kick, -24, -9); poly(orange, -22, -9, -37, -8 - kick, -36, -2 - kick, -23, -4);
+      g.fillStyle = dark; g.beginPath(); g.ellipse(-3, -14, 25, 13, -0.05, 0, 7); g.fill(); g.beginPath(); g.arc(20, -21, 12, 0, 7); g.fill();
+      g.fillStyle = white; g.beginPath(); g.ellipse(1, -7, 21, 7, 0, 0, 7); g.fill(); g.beginPath(); g.arc(24, -18, 7.5, 0, 7); g.fill();
+      poly(dark, 7, -21, -10, -30 - flap, -29, -33 - flap * 1.6, -12, -17);
+      poly(orange, 29, -23, 43, -18, 29, -14); poly(dark, 18, -29, 31, -24, 30, -21, 18, -24);
+      g.fillStyle = "#d8343f"; g.fillRect(24, -23, 4, 4);
+      return;
+    }
+    if (ready) { const k = 1 - clamp(e.t / 0.35, 0, 1); g.rotate(-0.3 * k); g.scale(1 + 0.12 * k, 1 - 0.2 * k); } // lehnt sich zurück und holt Schwung
+    else if (tip) { g.translate(0, -12 * Math.sin(tip * Math.PI)); g.translate(0, -14 * tip); g.rotate(1.45 * tip); g.translate(0, 22 * tip); } // kippt nach vorn oder steht wieder auf
     g.rotate(s * 0.09);
     poly(orange, -14, 0, -2, 0, -4, -7 + s * 3, -11, -7 + s * 3); poly(orange, 1, 0, 14, 0, 11, -7 - s * 3, 4, -7 - s * 3);
     g.fillStyle = dark; g.beginPath(); g.ellipse(0, -24, 18, 21, 0, 0, 7); g.fill(); g.beginPath(); g.arc(1, -39, 12, 0, 7); g.fill();
     g.fillStyle = white; g.beginPath(); g.ellipse(5, -20, 12, 16, 0, 0, 7); g.fill(); g.beginPath(); g.arc(7, -39, 7.5, 0, 7); g.fill();
-    poly(dark, -13, -33, -24 - s * 3, -16 - (slide ? 12 : 0), -13, -17); poly(orange, 11, -40, 24, -36, 11, -32);
+    const lift = ready ? 26 + Math.sin(time * 45) * 5 : tip ? 20 : 0; // Flügel hoch beim Schwungholen
+    poly(dark, -13, -33, -24 - s * 3, -16 - lift, -13, -17 - lift * 0.3); if (ready) poly(dark, 9, -33, 24, -22 - lift, 13, -24);
+    poly(orange, 11, -40, 24, -36, 11, -32);
     poly(dark, 1, -47, 14, -42, 13, -39, 1, -42); g.fillStyle = "#d8343f"; g.fillRect(7, -41, 4, 4);
   },
   wraith(e, c) {
