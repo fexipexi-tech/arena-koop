@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Arena zu zweit</title>
+<title>Arena zusammen</title>
 <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha256-rV2IcNHjiZFPnLqNNb4xPEMnxp7goiHkgum/diETb+U=" crossorigin="anonymous"></script>
 <style>
   * { box-sizing: border-box; margin: 0; }
@@ -149,14 +149,16 @@
   }
   /* ---------- Koop ---------- */
   body:not(.touching) .fingers, body.touching .keyboard { display: none; }
-  #mate { gap: 3px; font-size: 13px; border-left: 4px solid var(--who); }
-  #mate span { margin-right: 4px; } #mateHearts { display: flex; gap: 2px; flex-wrap: wrap; }
-  #mate svg { width: 12px; height: 12px; fill: #e8444e; } #mate svg.extra { fill: #58b6e6; } #mate svg.lost { fill: rgba(255, 241, 218, .22); }
+  #hud > #mates { gap: 6px; padding: 0; background: none; flex-wrap: wrap; } #mates:empty { display: none; }
+  .mate { display: flex; align-items: center; gap: 3px; min-height: 34px; padding: 0 9px; border-radius: 8px; font-size: 14px; background: rgba(42, 22, 38, .72); border-left: 5px solid var(--who); }
+  #hud { align-items: flex-start; } #hud > #mates { flex: 0 1 auto; min-width: 0; }
+  .mate.down { opacity: .55; }
+  .mate svg { width: 13px; height: 13px; fill: #e8444e; } .mate svg.extra { fill: #58b6e6; } .mate svg.lost { fill: rgba(255, 241, 218, .22); }
   #invite { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(92vw, 560px); }
   #link { flex: 1 1 260px; min-width: 0; min-height: 44px; padding: 0 12px; border: 2px solid #ffc46b; border-radius: 6px; background: #fff1da; color: #24152b; font: 16px "Trebuchet MS", sans-serif; user-select: text; -webkit-user-select: text; }
   #invite button { min-height: 44px; font-size: 16px; padding: 0 16px; background: #ffc46b; color: #24152b; }
   #go:disabled { opacity: .55; cursor: default; }
-  @media (orientation: portrait) { #mate { order: 7; } }
+  @media (orientation: portrait) { #mates { order: 7; } }
 </style>
 </head>
 <body>
@@ -169,7 +171,7 @@
 </div>
 <div id="hud" hidden>
   <div id="hearts"></div>
-  <div id="mate" hidden><span>Mitspieler</span><div id="mateHearts"></div></div>
+  <div id="mates"></div>
   <div id="owned"></div>
   <div id="points"></div>
   <button id="mute" aria-label="Ton an oder aus"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="waves" d="M17 9a4 4 0 0 1 0 6M19.5 6.500a8 8 0 0 1 0 11"/></svg></button>
@@ -218,7 +220,10 @@ const CFG = {
   bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, // alle 10 Wellen ein Boss
   musicVolume: 0.18, // Bossmusik, 0 bis 1
 };
-const W = 1280, H = 720, FLOOR = 630, LEFT = 50, RIGHT = 1230, STEP = 1 / 120;
+const MAX = 5, COLORS = ["#d8343f", "#3ddc6b", "#ffb52e", "#4a9dff", "#e36bff"]; // so viele können zusammen spielen
+const VW = 1280, H = 720, FLOOR = 630, LEFT = 50, STEP = 1 / 120; // VW x H: sichtbarer Ausschnitt
+const GROW = 320; // so viel breiter wird die Arena mit jedem weiteren Spieler
+let W = VW, RIGHT = W - LEFT, cam = 0; // Breite der ganzen Arena, rechte Wand, linker Rand des Ausschnitts
 let PLATFORMS = [], MAP = null, backdrop = null, fade = 0; // aktuelle Karte, siehe MAPS
 
 const $ = id => document.getElementById(id);
@@ -476,7 +481,7 @@ let p, enemies, shots, spawns, parts, ghosts, wave, score, waveDelay, banner, sh
 const keys = new Set();
 // p ist immer der Spieler, um den es gerade geht: beim Rechnen der Reihe nach jeder, sonst der eigene
 let players = [], me = 0, role = "", linked = false; // role: "host" oder "guest", me: eigene Nummer
-let picks = [null, null], overlayText = ["", "", ""]; // Item-Wahl nach dem Boss; Text des Menüs für den Gast
+let picks = Array(MAX).fill(null), overlayText = ["", "", ""]; // Item-Wahl nach dem Boss; Text des Menüs für den Gast
 const isActive = q => !q.gone && q.hp > 0;
 const active = () => players.filter(isActive);
 function as(q, fn) { const old = p; p = q; try { return fn(); } finally { p = old; } }
@@ -485,23 +490,35 @@ function nearestPlayer(x, y) {
   for (const q of active()) { const d = Math.hypot(q.x - x, q.y - y); if (d < min) { min = d; best = q; } }
   return best;
 }
-const tough = (hp, k) => players.some(q => q.gone) ? hp : Math.ceil(hp * k); // zu zweit halten Gegner mehr aus
+const present = () => players.filter(q => !q.gone).length;
+const alone = () => present() < 2;
+const wanted = () => VW + GROW * (Math.max(1, present()) - 1); // passende Breite für alle, die da sind
+// Schwierigkeit: mehr Spieler und spätere Wellen machen die Gegner zäher, schneller und zahlreicher
+const crowd = k => 1 + k * (Math.max(1, present()) - 1);
+const veteran = () => 1 + 0.06 * (wave - 1);             // Leben: +6 % je Welle
+const quick = () => Math.min(1 + 0.015 * (wave - 1), 1.5); // Tempo: +1,5 % je Welle, höchstens +50 %
 
-function reset() {
-  players = [0, 1].map(who => ({
-    who, color: who ? "#3ddc6b" : "#d8343f", gone: who === 1 && !linked, in: idleInput(), blade: "", // blade: "", "fire" oder "ice"
-    x: W / 2 + (linked ? who * 120 - 60 : 0), y: FLOOR, vx: 0, vy: 0, w: 30, h: 54, face: 1, hp: CFG.maxHp,
+function newPlayer(who, x) {
+  return {
+    who, color: COLORS[who], gone: false, in: idleInput(), blade: "", // blade: "", "fire" oder "ice"
+    x, y: FLOOR, vx: 0, vy: 0, w: 30, h: 54, face: 1, hp: CFG.maxHp,
     grounded: true, coyote: 0, buffer: 0, drop: 0,
     // Werte, die Items verändern
     maxHp: CFG.maxHp, speed: CFG.speed, maxAir: 1, airJumps: 1, dashDamage: 0, dashCdMax: CFG.dashCooldown, dashHit: new Set(), items: {}, shade: "", cut: 0, // shade: Art des Schattenumhangs, "form" oder "blade"
     spin: 0, dash: 0, dashCd: 0, dashX: 0, dashY: 0, dashBuffer: 0,
     atk: 0, atkCd: 0, atkBuffer: 0, atkAng: 0, atkSide: 1, hit: new Set(), inv: 0, run: 0,
-    scarf: Array.from({ length: 8 }, () => ({ x: W / 2, y: FLOOR - 40 })),
-  }));
-  p = players[me]; picks = [null, null];
+    scarf: Array.from({ length: 8 }, () => ({ x, y: FLOOR - 40 })),
+  };
+}
+function reset() {
+  players = COLORS.map((_, who) => Object.assign(newPlayer(who, VW / 2), { gone: who !== me && !seats[who] && who > 0 }));
+  p = players[me]; picks = Array(MAX).fill(null);
   enemies = []; shots = []; spawns = []; parts = []; ghosts = []; hearts = []; cleared = true;
   fx = []; powerup = null; notice = 0; choiceDelay = 0; fade = 0;
-  setMap(MAPS[0]);
+  setMap(MAPS[0], wanted());
+  const here = players.filter(q => !q.gone);
+  here.forEach((q, i) => { q.x = W / 2 + (i - (here.length - 1) / 2) * 90; for (const s of q.scarf) s.x = q.x; });
+  cam = camGoal();
   wave = 0; score = 0; waveDelay = 0.8; banner = 0; shake = 0; hitstop = 0;
 }
 
@@ -526,6 +543,7 @@ function gameOver() {
   if (record) { best = score; try { localStorage.setItem("arena-koop-best", best); } catch {} }
   sound(300, 40, 0.8, "sawtooth", 0.08);
   show("Besiegt", `Welle ${wave}, ${score} Punkte. ` + (record ? "Neuer Rekord!" : `Rekord: ${best}`), "Nochmal kämpfen");
+  showInvite();
 }
 
 // ---------- Item-Auswahl nach dem Boss ----------
@@ -575,7 +593,7 @@ const cards = [...ITEMS, ...SHADES].map((item, i) => {
 });
 let offered = []; // Nummern der drei Items, die gerade zur Wahl stehen
 function openChoice() {
-  mode = "choose"; releaseTouch(); if (role !== "guest") picks = [null, null]; $("choice").hidden = false;
+  mode = "choose"; releaseTouch(); if (role !== "guest") picks = Array(MAX).fill(null); $("choice").hidden = false;
   // Kurz gesperrt, damit man im Kampfgetümmel nicht aus Versehen klickt
   // Mit dem Eisschwert gibt es keinen Dash: Statt des Schattenumhangs liegt dann die Frostrune aus
   const barred = p.blade === "ice" ? CLOAK : RUNE;
@@ -606,7 +624,7 @@ function choose(i) {
 }
 function pick(who, i, shade) {
   const q = players[who];
-  if (mode !== "choose" || picks[who] || !ITEMS[i] || ITEMS[i] === (q.blade === "ice" ? CLOAK : RUNE)) return;
+  if (mode !== "choose" || picks[who] || !Number.isInteger(i) || !ITEMS[i] || ITEMS[i] === (q.blade === "ice" ? CLOAK : RUNE)) return;
   picks[who] = { i, shade: SHADES.some(s => s.id === shade) ? shade : "form" };
   settle();
 }
@@ -621,7 +639,7 @@ function settle() { // haben alle gewählt?
     itemFx(who, i);
   }));
   // Weiter zur Karte des nächsten Bosses
-  setMap(MAPS[(MAPS.indexOf(MAP) + 1) % MAPS.length]); fade = 1; waveDelay = 2.4;
+  setMap(MAPS[(MAPS.indexOf(MAP) + 1) % MAPS.length], wanted()); fade = 1; waveDelay = 2.4;
   notice = 2; noticeText = MAP.name;
 }
 function itemFx(who, i) { // Lichtsäule, Ringe und das Symbol über der Figur
@@ -635,7 +653,7 @@ function fanfare(type) { if (orchestra && SONGS[type]) orchestra.fanfare(SONGS[t
 
 // ---------- Eingabe: Finger oder Maus und Tastatur ----------
 let touching = matchMedia("(pointer: coarse)").matches; // richtet sich danach, womit zuletzt bedient wurde
-const mouse = { x: W / 2, y: H / 2, left: false };
+const mouse = { x: VW / 2, y: H / 2, left: false }; // im sichtbaren Ausschnitt
 function setTouching(on) { touching = on; document.body.classList.toggle("touching", on); }
 setTouching(touching);
 addEventListener("pointerdown", e => setTouching(e.pointerType === "touch"), true);
@@ -647,7 +665,7 @@ function readInput() {
     move: (keys.has("KeyD") || keys.has("ArrowRight")) - (keys.has("KeyA") || keys.has("ArrowLeft")),
     down: keys.has("KeyS") || keys.has("ArrowDown"),
     hold: attack.id !== null || mouse.left,
-    mouse: touching ? null : [mouse.x, mouse.y],
+    mouse: touching ? null : [mouse.x + cam, mouse.y],
     stick: [stick.x, stick.y],
     ang: attack.id !== null ? attack.ang : null,
   };
@@ -686,7 +704,7 @@ addEventListener("keyup", e => { keys.delete(e.code); if (JUMP.includes(e.code))
 addEventListener("mousemove", e => {
   if (!(e.buttons & 1)) mouse.left = false; // außerhalb des Fensters losgelassen
   const r = canvas.getBoundingClientRect();
-  mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H;
+  mouse.x = (e.clientX - r.left) / r.width * VW; mouse.y = (e.clientY - r.top) / r.height * H;
 });
 // Bewusst mousedown: preventDefault bei pointerdown würde mouseup unterdrücken, und die Taste bliebe "gedrückt"
 canvas.addEventListener("mousedown", e => {
@@ -774,7 +792,7 @@ for (const type of ["contextmenu", "gesturestart", "dblclick"]) addEventListener
 addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 addEventListener("blur", releaseTouch);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { askPause(); audio?.suspend(); } else audio?.resume();
+  if (document.hidden) { releaseTouch(); if (role === "guest") send({ k: "in", in: idleInput(), c: counts }); if (role !== "guest" || present() < 3) askPause(); /* ab drei Spielern geht es ohne den Gast weiter */ audio?.suspend(); } else audio?.resume();
 });
 $("stop").addEventListener("click", askPause);
 $("mute").addEventListener("click", () => muted = !muted);
@@ -785,16 +803,17 @@ const HEART = '<svg viewBox="0 0 24 24" class="CLASS"><path d="M12 21 2.500 11.5
 const heartRow = q => Array.from({ length: clamp(q.maxHp | 0, 0, 30) }, (_, i) => HEART.replace("CLASS", i >= q.hp ? "lost" : i < CFG.maxHp ? "" : "extra")).join("");
 let hudKey = "";
 function updateHud() {
-  const showTouch = mode === "play" && touching, mate = players[1 - me];
+  const showTouch = mode === "play" && touching, mates = players.filter(q => q.who !== me && !q.gone);
   if ($("touch").hidden === showTouch) $("touch").hidden = !showTouch;
   $("dash").style.setProperty("--ready", (1 - p.dashCd / p.dashCdMax).toFixed(2));
-  const key = [mode, p.hp, p.maxHp, mate.hp, mate.maxHp, mate.gone, wave, score, muted, p.blade, JSON.stringify(p.items)].join();
+  const key = [mode, p.hp, p.maxHp, ...mates.map(q => q.who + ":" + q.hp + "/" + q.maxHp), wave, score, muted, p.blade, JSON.stringify(p.items)].join();
   if (key === hudKey) return; // nur bei Änderungen neu aufbauen
   hudKey = key;
   $("hud").hidden = mode === "menu";
   $("dash").classList.toggle("ice", p.blade === "ice");
   $("hearts").innerHTML = heartRow(p);
-  $("mate").hidden = mate.gone; $("mateHearts").innerHTML = heartRow(mate); $("mate").style.setProperty("--who", mate.who ? "#3ddc6b" : "#ff6a72");
+  // Ein Mitspieler: alle Herzen einzeln. Mehrere: ein Herz mit Zahl, damit es auch am Handy passt
+  $("mates").innerHTML = mates.map(q => `<div class="mate${q.hp > 0 ? "" : " down"}" style="--who:${COLORS[q.who]}">${mates.length > 1 ? HEART.replace("CLASS", q.hp > 0 ? "" : "lost") + clamp(q.hp | 0, 0, 30) : heartRow(q)}</div>`).join("");
   $("owned").innerHTML = ITEMS.filter(owns).map(item => `<span><img src="${item.image.src}" alt="${item.name}">${owns(item) > 1 ? "x" + (owns(item) | 0) : ""}</span>`).join("");
   $("points").textContent = `Welle ${wave || 1}, ${score} Punkte`;
   $("waves").style.display = muted ? "none" : "";
@@ -834,7 +853,7 @@ function itemTrails(dt) {
 }
 function kick(amount, stop = 0) {
   if (!calm) shake = Math.max(shake, amount);
-  hitstop = Math.max(hitstop, stop);
+  hitstop = Math.max(hitstop, stop / crowd(1)); // zu mehreren kürzer, sonst stockt das Spiel dauernd
 }
 
 // ---------- Physik: y ist immer die Unterkante einer Figur ----------
@@ -868,7 +887,8 @@ const TYPES = {
 };
 // Nach jeder Welle: ein Herz auf dem Boden oder einer Plattform, nicht direkt beim Spieler
 function dropHeart() {
-  const spots = [{ x: 140, y: FLOOR }, { x: W / 2, y: FLOOR }, { x: W - 140, y: FLOOR }, ...PLATFORMS.map(f => ({ x: f.x + f.w / 2, y: f.y }))]
+  const floor = Array.from({ length: Math.round(W / 430) }, (_, i, a = Math.round(W / 430) - 1) => ({ x: 140 + (W - 280) * i / a, y: FLOOR }));
+  const spots = [...floor, ...PLATFORMS.map(f => ({ x: f.x + f.w / 2, y: f.y }))]
     .filter(s => Math.hypot(s.x - p.x, s.y - p.y) > 150 && !hearts.some(h => h.x === s.x && h.floor === s.y));
   if (!spots.length) return;
   const s = spots[Math.floor(Math.random() * spots.length)];
@@ -887,7 +907,7 @@ function updatePowerup(dt) {
   notice -= dt;
   if (!powerup) return;
   for (const { kind, x } of powerup.swords) if (Math.random() < dt * 25) ember(x + rand(-10, 10), powerup.y + rand(-30, 20), 0, 0, kind);
-  // Jeder nimmt sich eines, beide dürfen auch das gleiche wählen
+  // Jeder nimmt sich eines, mehrere dürfen auch das gleiche wählen
   for (const q of active()) if (!q.blade) as(q, () => {
     const found = powerup.swords.find(s => Math.abs(s.x - p.x) <= 40 && Math.abs(powerup.y - (p.y - 27)) <= 60);
     if (!found) return;
@@ -902,14 +922,18 @@ function updatePowerup(dt) {
   if (active().every(q => q.blade)) { powerup = null; spawnWave(); } // erst jetzt kommen die Gegner
 }
 function revive() { // Wer am Boden liegt, steht nach der Welle mit zwei Herzen wieder auf
+  const alive = active()[0];
   for (const q of players) if (!q.gone && q.hp <= 0) as(q, () => {
-    Object.assign(p, { hp: 2, x: W / 2, y: FLOOR, vx: 0, vy: 0, inv: 2.5, dash: 0, atk: 0, spin: 0 });
+    Object.assign(p, { hp: 2, x: alive ? alive.x : W / 2, y: FLOOR, vx: 0, vy: 0, inv: 2.5, dash: 0, atk: 0, spin: 0 });
     burst(p.x, p.y - 27, p.color, 30, 420); ring(p.x, p.y - 27, 120, p.color, 0.6, 1, 10); sound(330, 990, 0.4, "triangle", 0.09);
   });
 }
 function nextWave() {
   wave++; banner = 1.8; cleared = false;
   sound(330, 660, 0.25, "triangle", 0.08);
+  if (wanted() !== W) { // jemand ist dazugekommen oder gegangen
+    notice = 2; noticeText = wanted() > W ? "Die Arena wächst!" : "Die Arena schrumpft!"; fade = 0.8; setMap(MAP, wanted());
+  }
   if (wave >= CFG.flameWave && active().some(q => !q.blade)) placePowerup(); // Gegner kommen erst nach der Schwertwahl
   else spawnWave();
 }
@@ -918,27 +942,35 @@ function spawnWave() {
     spawns.push({ type: MAP.boss, x: W / 2, y: 330, t: 2, warn: 1.6 });
     return;
   }
-  let budget = 2 + wave * 2, delay = 0.5;
+  // Mit jeder Welle kommen mehr Gegner in kürzerem Abstand, und die schweren werden häufiger
+  let budget = (2 + wave * 2.3 + wave * wave * 0.03) * crowd(0.25), delay = 0.5;
   while (budget > 0) {
     const pool = ["walker", "walker"];
     if (wave >= 2 && budget >= 2) pool.push("flyer");
     if (wave >= 4 && budget >= 4) pool.push("brute");
+    if (wave >= 12 && budget >= 4) pool.push("flyer", "brute");
+    if (wave >= 22 && budget >= 4) pool.push("brute");
     const type = pool[Math.floor(Math.random() * pool.length)];
     budget -= TYPES[type].cost;
-    let x = rand(100, W - 100);
-    const near = nearestPlayer(x, FLOOR);
-    if (Math.abs(x - near.x) < 220) x = near.x < W / 2 ? rand(W - 400, W - 100) : rand(100, 400);
+    // In Reichweite irgendeines Spielers, aber niemandem direkt auf den Kopf
+    const team = active(), who = team[Math.floor(Math.random() * team.length)] || p;
+    let x = 0, room = -1;
+    for (let i = 0; i < 12 && room < 220; i++) {
+      const tx = rand(Math.max(100, who.x - 850), Math.min(W - 100, who.x + 850)), free = Math.min(...team.map(q => Math.abs(q.x - tx)));
+      if (free > room) { room = free; x = tx; }
+    }
     spawns.push({ type, x, y: type === "flyer" ? rand(130, 260) : FLOOR, t: delay + 0.8, warn: 0.8 });
-    delay += Math.max(0.25, 0.9 - wave * 0.05);
+    delay += Math.max(0.22, 0.9 - wave * 0.05) / crowd(0.25);
   }
 }
 function addEnemy(s) {
   const d = TYPES[s.type];
-  enemies.push({ ...d, hp: tough(d.hp, 1.5), type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: tough(d.hp, 1.5), flash: 0, stun: 0, face: 1, t: rand(0.8, 1.8), state: "move", phase: rand(0, 6) });
+  const life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" ? 1 : veteran()));
+  enemies.push({ ...d, hp: life, type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: life, flash: 0, stun: 0, face: 1, t: rand(0.8, 1.8), state: "move", phase: rand(0, 6) });
   burst(s.x, s.y - d.h / 2, d.color, 12);
   if (d.boss) {
     // Bei jeder Wiederkehr hat ein Boss 50 % mehr Leben
-    const hp = Math.round(tough(d.hp, 1.7) * (1 + 0.5 * Math.floor((wave / CFG.bossEvery - 1) / MAPS.length)));
+    const hp = Math.round(d.hp * crowd(0.7) * (1 + 0.5 * Math.floor((wave / CFG.bossEvery - 1) / MAPS.length)));
     Object.assign(enemies[enemies.length - 1], { hp, max: hp, trail: hp, state: "enter", t: 1.4, step: 0, volleys: 0, rage: false });
     burst(s.x, s.y - 70, d.spark, 50, 700); kick(16, 0.1); sound(70, 200, 0.9, "sawtooth", 0.09);
   }
@@ -1031,7 +1063,7 @@ function updateFrost(e, dt) {
     } else {
       const gap = e.rage ? 105 : 140, off = rand(20, gap), flip = Math.random() < 0.5;
       const count = Math.floor((RIGHT - LEFT - off - 10) / gap) + 1;
-      for (let i = 0; i < count; i++) icicle(LEFT + off + i * gap, 34, Math.PI / 2, 880, 0.8 + (flip ? count - i : i) * 0.07);
+      for (let i = 0; i < count; i++) icicle(LEFT + off + i * gap, 34, Math.PI / 2, 880, 0.8 + (flip ? count - i : i) * Math.min(0.07, 0.7 / count));
     }
     kick(4); sound(1500, 500, 0.18, "triangle", 0.07);
     if (--e.volleys > 0) e.t = 0.4;
@@ -1065,7 +1097,7 @@ function updatePharaoh(e, dt) {
     e.t = 0.6; e.volleys = { scarabs: e.rage ? 6 : 4, pillars: e.rage ? 6 : 4, summon: 1 }[next];
     sound(220, 440, 0.5, "triangle", 0.07);
   } else if (e.state === "vanish") { // zerfällt zu Sand und taucht auf der anderen Seite wieder auf
-    e.x = p.x < W / 2 ? rand(880, 1080) : rand(200, 400); e.y = 480; e.vx = 0; e.high = true;
+    e.x = clamp(p.x + (p.x < W / 2 ? 1 : -1) * rand(420, 640), 200, W - 200); e.y = 480; e.vx = 0; e.high = true;
     e.state = "beam"; e.t = 0.35; e.volleys = 2; e.lit = false;
     sandCloud(e.x, e.y, 26); ring(e.x, e.y - 75, 110, "#ffd75e", 0.45, 1, 10); sound(90, 500, 0.35, "sawtooth", 0.05);
   } else if (e.state === "beam") {
@@ -1086,7 +1118,7 @@ function updatePharaoh(e, dt) {
     next(e.rage ? 0.27 : 0.38, 1.3);
   } else { // Mumien, höchstens zwei gleichzeitig
     const alive = enemies.filter(o => o.type === "mummy" && o.hp > 0).length;
-    for (const side of [-1, 1].slice(alive)) spawns.push({ type: "mummy", x: side < 0 ? rand(100, 260) : rand(W - 260, W - 100), y: FLOOR, t: 1, warn: 1 });
+    for (const side of [-1, 1].slice(alive)) spawns.push({ type: "mummy", x: clamp(e.x + side * rand(330, 520), 100, W - 100), y: FLOOR, t: 1, warn: 1 });
     kick(5); sound(80, 160, 0.6, "sawtooth", 0.07);
     next(0, 1.2);
   }
@@ -1137,13 +1169,13 @@ function updateEnemy(e, dt) {
   else if (e.type === "flyer") {
     if (e.stun <= 0) {
       const tx = p.x + Math.sin(e.phase * 0.8) * 260, ty = clamp(p.y - 230, 110, 420) + Math.sin(e.phase * 3) * 20;
-      e.vx = approach(e.vx, clamp((tx - e.x) * 1.5, -170, 170), 600 * dt);
+      e.vx = approach(e.vx, clamp((tx - e.x) * 1.5, -170 * quick(), 170 * quick()), 600 * dt);
       e.vy = approach(e.vy, clamp((ty - e.y) * 1.5, -140, 140), 600 * dt);
       e.face = dir; e.t -= dt;
       if (e.t <= 0) {
-        e.t = rand(1.9, 2.8);
-        const a = Math.atan2(p.y - 27 - cy, dx);
-        shots.push({ x: e.x, y: cy, vx: Math.cos(a) * 330, vy: Math.sin(a) * 330, r: 9, mine: false, life: 5 });
+        e.t = rand(1.9, 2.8) / quick();
+        const a = Math.atan2(p.y - 27 - cy, dx), v = 330 * quick();
+        shots.push({ x: e.x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 9, mine: false, life: 5 });
         sound(700, 300, 0.14, "triangle", 0.05);
       }
     }
@@ -1152,20 +1184,20 @@ function updateEnemy(e, dt) {
   } else {
     if ((e.type === "walker" || e.type === "mummy") && e.stun <= 0) {
       e.face = dir;
-      const sp = e.type === "mummy" ? 115 : Math.min(130 + wave * 6, 220);
+      const sp = e.type === "mummy" ? 115 : Math.min(130 + wave * 6, 290);
       e.vx = approach(e.vx, dir * sp, (e.grounded ? 900 : 300) * dt);
       e.t -= dt;
       if (e.t <= 0 && e.grounded) { e.vy = p.y < e.y - 60 ? -880 : -480; e.t = rand(1.2, 2.4); }
     } else if (e.type === "brute") {
       e.t -= dt;
       if (e.state === "move") {
-        e.face = dir; e.vx = approach(e.vx, dir * 75, 700 * dt);
-        if (e.t <= 0 && Math.abs(dx) < 620) { e.state = "windup"; e.t = 0.65; sound(90, 180, 0.5, "sawtooth", 0.05); }
+        e.face = dir; e.vx = approach(e.vx, dir * 75 * quick(), 700 * dt);
+        if (e.t <= 0 && Math.abs(dx) < 620) { e.state = "windup"; e.t = 0.65 / quick(); sound(90, 180, 0.5, "sawtooth", 0.05); }
       } else if (e.state === "windup") {
         e.vx = approach(e.vx, 0, 900 * dt);
         if (e.t <= 0) { e.state = "charge"; e.t = 0.9; }
       } else if (e.state === "charge") {
-        e.vx = e.face * 640;
+        e.vx = e.face * 640 * quick();
         if (e.t <= 0 || e.wall) {
           if (e.wall) kick(8);
           e.wall = false; e.vx = 0; e.state = "rest"; e.t = 0.8;
@@ -1335,8 +1367,13 @@ function slash() {
 }
 
 // ---------- Hauptschleife ----------
+function camGoal() { // die Kamera folgt der eigenen Figur; wer am Boden liegt, schaut einem Mitspieler zu
+  const q = isActive(players[me]) ? players[me] : active()[0] || players[me];
+  return clamp(q.x - VW / 2, 0, W - VW);
+}
 function cosmetics(dt) { // läuft auch beim Gast
   time += dt;
+  cam += (camGoal() - cam) * (1 - Math.exp(-dt * 9));
   shake = Math.max(0, shake - 45 * dt); fade = Math.max(0, fade - dt * 1.1);
   for (const q of parts) { q.life -= dt; q.vy += (q.g ?? 700) * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
   for (const f of fx) if (f.wait > 0) f.wait -= dt; else f.life -= dt;
@@ -1350,7 +1387,8 @@ function update(dt) {
   if (hitstop > 0) { hitstop -= dt; return; }
   banner -= dt;
   for (const q of active()) as(q, () => updatePlayer(dt));
-  for (const s of spawns) { s.t -= dt; if (s.t <= 0) addEnemy(s); }
+  const full = enemies.length >= 10 + 4 * present(); // zu viele auf einmal: der Nachschub wartet kurz
+  for (const s of spawns) { if (full && s.t > s.warn && s.t - dt <= s.warn) continue; s.t -= dt; if (s.t <= 0) addEnemy(s); }
   spawns = spawns.filter(s => s.t > 0);
   for (const e of enemies) if (e.hp > 0 && mode === "play") as(targetOf(e, dt), () => updateEnemy(e, dt));
   for (const s of shots) {
@@ -1386,17 +1424,20 @@ function update(dt) {
 }
 
 // ---------- Zeichnen ----------
-function paintColosseum(b) {
+// sky...: Himmel mit Sonne, bleibt beim Laufen stehen. paint...: Kulisse, wird in breiten Arenen gespiegelt wiederholt.
+function skyColosseum(b) {
   const sky = b.createLinearGradient(0, 0, 0, FLOOR);
   sky.addColorStop(0, "#e8794f"); sky.addColorStop(1, "#ffd9a0");
-  b.fillStyle = sky; b.fillRect(0, 0, W, H);
+  b.fillStyle = sky; b.fillRect(0, 0, VW, H);
   b.fillStyle = "#fff0c9"; b.beginPath(); b.arc(640, 235, 92, 0, 7); b.fill();
+}
+function paintColosseum(b) {
   // Ränge des Kolosseums
   const arches = (top, h, step, wall, hole) => {
-    b.fillStyle = wall; b.fillRect(0, top, W, FLOOR - top);
-    b.fillRect(0, top - 9, W, 5);
+    b.fillStyle = wall; b.fillRect(0, top, VW, FLOOR - top);
+    b.fillRect(0, top - 9, VW, 5);
     b.fillStyle = hole;
-    for (let x = step / 2; x < W; x += step) {
+    for (let x = step / 2; x < VW; x += step) {
       const r = step * 0.29;
       b.beginPath(); b.arc(x, top + 26 + r, r, Math.PI, 0); b.lineTo(x + r, top + h); b.lineTo(x - r, top + h); b.fill();
     }
@@ -1404,11 +1445,13 @@ function paintColosseum(b) {
   arches(265, 118, 80, "#eba873", "#f7c78d");
   arches(400, 235, 128, "#dc9163", "#c97b56");
 }
-function paintIce(b) {
+function skyIce(b) {
   const sky = b.createLinearGradient(0, 0, 0, FLOOR);
   sky.addColorStop(0, "#7fa6e0"); sky.addColorStop(1, "#dfeaff");
-  b.fillStyle = sky; b.fillRect(0, 0, W, H);
+  b.fillStyle = sky; b.fillRect(0, 0, VW, H);
   b.fillStyle = "#f4f8ff"; b.beginPath(); b.arc(960, 170, 58, 0, 7); b.fill();
+}
+function paintIce(b) {
   // Gletscherberge: helle Sonnenseite, dunklere Schattenseite
   const peak = (x, top, half, sun, shade) => {
     b.fillStyle = shade; b.beginPath(); b.moveTo(x, top); b.lineTo(x + half, FLOOR); b.lineTo(x - half, FLOOR); b.fill();
@@ -1423,11 +1466,13 @@ function paintIce(b) {
     b.fillStyle = "#a2bbe8"; b.beginPath(); b.moveTo(x + 22, FLOOR); b.lineTo(x + 24, FLOOR - h); b.lineTo(x + 46, FLOOR); b.fill();
   }
 }
-function paintDesert(b) {
+function skyDesert(b) {
   const sky = b.createLinearGradient(0, 0, 0, FLOOR);
   sky.addColorStop(0, "#3f9fa8"); sky.addColorStop(0.75, "#f6dfa4"); sky.addColorStop(1, "#ffe9b8");
-  b.fillStyle = sky; b.fillRect(0, 0, W, H);
+  b.fillStyle = sky; b.fillRect(0, 0, VW, H);
   b.fillStyle = "#fff6d2"; b.beginPath(); b.arc(335, 165, 62, 0, 7); b.fill();
+}
+function paintDesert(b) {
   const shape = (color, ...pts) => { b.fillStyle = color; b.beginPath(); for (let i = 0; i < pts.length; i += 2) b.lineTo(pts[i], pts[i + 1]); b.fill(); };
   // Pyramiden: Sonnenseite links, Schatten rechts, mit Steinlagen und goldener Spitze
   for (const [x, top, half] of [[1090, 300, 250], [250, 330, 230], [690, 190, 400]]) {
@@ -1437,7 +1482,7 @@ function paintDesert(b) {
   }
   // Dünen
   for (const [color, y, a, w] of [["#e2b46a", 545, 24, 250], ["#d09c54", 585, 16, 170]]) {
-    b.fillStyle = color; b.beginPath(); b.moveTo(0, FLOOR); for (let x = 0; x <= W; x += 10) b.lineTo(x, y + Math.sin(x / w * Math.PI) * a); b.lineTo(W, FLOOR); b.fill();
+    b.fillStyle = color; b.beginPath(); b.moveTo(0, FLOOR); for (let x = 0; x <= VW; x += 10) b.lineTo(x, y + Math.sin(x / w * Math.PI) * a); b.lineTo(VW, FLOOR); b.fill();
   }
   // Obelisken mit Zeichen
   for (const x of [95, 1185]) {
@@ -1448,44 +1493,56 @@ function paintDesert(b) {
 // Jede Karte gehört zu einem Boss. Nach dem Sieg kommt die nächste, danach geht es von vorn los.
 const MAPS = [
   {
-    name: "Kolosseum", boss: "gladiator", paint: paintColosseum,
+    name: "Kolosseum", boss: "gladiator", sky: skyColosseum, paint: paintColosseum, period: 700,
     ground: "#5b2c3f", top: "#f3c083", wall: "#4a2236", joint: "#6d374a", dust: "#e9b27c", slash: "#ffffff",
     platforms: [{ x: 170, y: 490, w: 240 }, { x: 870, y: 490, w: 240 }, { x: 500, y: 355, w: 280 }],
   },
   {
-    name: "Ewiges Eis", boss: "frost", paint: paintIce,
+    name: "Ewiges Eis", boss: "frost", sky: skyIce, paint: paintIce, period: 810,
     ground: "#34487a", top: "#ffffff", wall: "#2b3b68", joint: "#4a63a0", dust: "#ffffff", slash: "#2b3a7a", ice: true,
     platforms: [{ x: 130, y: 370, w: 210 }, { x: 940, y: 370, w: 210 }, { x: 460, y: 500, w: 360 }],
   },
   {
-    name: "Tal der Pyramiden", boss: "pharaoh", paint: paintDesert,
+    name: "Tal der Pyramiden", boss: "pharaoh", sky: skyDesert, paint: paintDesert, period: 760,
     ground: "#7b4a2b", top: "#ffe3a0", wall: "#5f3620", joint: "#8a5a36", dust: "#e8c98a", slash: "#ffffff",
     platforms: [{ x: 150, y: 400, w: 220 }, { x: 910, y: 400, w: 220 }, { x: 470, y: 480, w: 340 }],
   },
 ];
-for (const m of MAPS) {
-  m.canvas = document.createElement("canvas"); m.canvas.width = W; m.canvas.height = H;
-  const b = m.canvas.getContext("2d");
-  m.paint(b);
+function sheet(w, paint) { const c = document.createElement("canvas"); c.width = w; c.height = H; paint(c.getContext("2d")); return c; }
+for (const m of MAPS) { m.skyline = sheet(VW, m.sky); m.scene = sheet(VW, m.paint); }
+function buildMap(m) { // baut die Karte in der aktuellen Breite W
+  if (m.width === W) return;
+  m.width = W; m.list = [...m.platforms];
+  // Weiter rechts wiederholt sich das Muster aus Seiten- und Mittelplattform
+  for (let k = 1; k * m.period < W; k++) for (const f of [m.platforms[2], m.platforms[0]]) {
+    const x = f.x + k * m.period, w = Math.min(f.w, RIGHT - 60 - x);
+    if (w >= 170 && !m.list.some(o => o.x === x || (x < o.x + o.w && x + w > o.x))) m.list.push({ x, y: f.y, w });
+  }
+  m.canvas = sheet(W, b => {
+  for (let k = 0; k * VW < W; k++) { b.save(); b.translate((k + k % 2) * VW, 0); if (k % 2) b.scale(-1, 1); b.drawImage(m.scene, 0, 0); b.restore(); }
   b.fillStyle = m.ground; b.fillRect(0, FLOOR, W, H - FLOOR);
   b.fillStyle = m.top; b.fillRect(0, FLOOR, W, 9);
   b.fillStyle = m.wall; b.fillRect(0, 0, LEFT, H); b.fillRect(RIGHT, 0, W - RIGHT, H);
   b.fillStyle = m.joint;
   for (let y = 20; y < FLOOR; y += 74) { b.fillRect(0, y, LEFT, 4); b.fillRect(RIGHT, y, W - RIGHT, 4); }
-  for (const f of m.platforms) {
+  for (const f of m.list) {
     b.fillStyle = m.ground; b.fillRect(f.x, f.y, f.w, 22);
     if (m.ice) for (let x = 6, i = 0; x < f.w - 14; x += 18, i++) {
       b.beginPath(); b.moveTo(f.x + x, f.y + 22); b.lineTo(f.x + x + 14, f.y + 22); b.lineTo(f.x + x + 7, f.y + 34 + (i * 7 % 4) * 5); b.fill();
     } else { b.fillRect(f.x + 18, f.y + 22, 14, 14); b.fillRect(f.x + f.w - 32, f.y + 22, 14, 14); }
     b.fillStyle = m.top; b.fillRect(f.x, f.y, f.w, 6);
   }
+  });
 }
-function setMap(m) {
-  MAP = m; PLATFORMS = m.platforms; backdrop = m.canvas;
+function setMap(m, width) {
+  W = width; RIGHT = W - LEFT; buildMap(m);
+  MAP = m; PLATFORMS = m.list; backdrop = m.canvas;
+  for (const q of [...players, ...hearts]) q.x = clamp(q.x, LEFT + 30, RIGHT - 30);
   // Liegengebliebenes auf die neue Karte umräumen
   for (const h of hearts) { h.floor = FLOOR; h.y = FLOOR - 28; }}
 function placePowerup() {
-  const f = PLATFORMS[2];
+  const middle = f => Math.abs(f.x + f.w / 2 - W / 2);
+  const f = PLATFORMS.filter(f => f.w >= 220).sort((a, b) => middle(a) - middle(b))[0]; // möglichst in der Mitte der Arena
   const mid = f.x + f.w / 2;
   powerup = { y: f.y - 42, swords: [{ kind: "fire", x: mid - 85 }, { kind: "ice", x: mid + 85 }] };
 }
@@ -1676,17 +1733,17 @@ function drawPillar(s) {
 }
 function drawRay(s) {
   g.save(); g.translate(s.x, s.y); g.rotate(s.ang);
-  if (s.wait > 0) { g.globalAlpha = 0.7 + 0.25 * Math.sin(time * 40); g.fillStyle = "#c8381f"; g.fillRect(24, -3, 1500, 6); }
+  if (s.wait > 0) { g.globalAlpha = 0.7 + 0.25 * Math.sin(time * 40); g.fillStyle = "#c8381f"; g.fillRect(24, -3, 2800, 6); }
   else {
     const w = 23 * Math.min(1, s.life / 0.15) + Math.sin(time * 60) * 2;
-    for (const [color, k] of [["#f0642a", 1], ["#ffc23c", 0.7], ["#fffbe0", 0.35]]) { g.fillStyle = color; g.fillRect(0, -w * k, 1500, w * k * 2); }
+    for (const [color, k] of [["#f0642a", 1], ["#ffc23c", 0.7], ["#fffbe0", 0.35]]) { g.fillStyle = color; g.fillRect(0, -w * k, 2800, w * k * 2); }
   }
   g.restore();
 }
 function drawBossBar(e) {
   const x = 290, w = 700, y = 678, h = 20;
   g.textAlign = "center"; g.font = "bold 28px 'Trebuchet MS', sans-serif"; g.fillStyle = "#fff1da";
-  g.fillText(e.name, W / 2, 666);
+  g.fillText(e.name, VW / 2, 666);
   g.fillStyle = "#fff1da"; g.fillRect(x - 3, y - 3, w + 6, h + 6);
   g.fillStyle = "#24152b"; g.fillRect(x, y, w, h);
   g.fillStyle = "#fff"; g.fillRect(x, y, w * Math.max(0, e.trail) / e.max, h);
@@ -1840,10 +1897,23 @@ function drawFx() {
 function heartPath(x, y) {
   g.beginPath(); g.moveTo(x, y + 16); g.bezierCurveTo(x - 26, y - 2, x - 10, y - 18, x, y - 5); g.bezierCurveTo(x + 10, y - 18, x + 26, y - 2, x, y + 16);
 }
+function drawMarkers() { // Pfeile am Bildrand zeigen, was außerhalb des Ausschnitts ist
+  const mark = (x, y, color, size) => {
+    const sx = x - cam; if (sx > -15 && sx < VW + 15) return;
+    const d = sx < 0 ? -1 : 1, ex = d < 0 ? 12 : VW - 12, s = size * (1 + Math.sin(time * 7) * 0.08); y = clamp(y, 90, 640);
+    poly("#24152b", ex, y, ex - d * (s + 8), y - s * 0.75 - 6, ex - d * (s + 8), y + s * 0.75 + 6);
+    poly(color, ex - d * 5, y, ex - d * (s + 4), y - s * 0.75, ex - d * (s + 4), y + s * 0.75);
+  };
+  for (const e of enemies) mark(e.x, e.y - e.h / 2, e.boss ? "#ff5a4a" : "#fff1da", e.boss ? 30 : 13);
+  if (powerup && !p.blade) for (const { kind, x } of powerup.swords) mark(x, powerup.y, SPARKS[kind][1], 26);
+  for (const q of active()) if (q.who !== me) mark(q.x, q.y - 27, q.color, 20);
+}
 function draw() {
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(backdrop, 0, 0);
-  if (shake > 0) { g.translate(rand(-shake, shake), rand(-shake, shake)); g.drawImage(backdrop, 0, 0); }
+  const left = Math.round(cam), scenery = () => { g.drawImage(MAP.skyline, 0, 0); g.drawImage(backdrop, left, 0, VW, H, 0, 0, VW, H); };
+  scenery();
+  if (shake > 0) { g.translate(rand(-shake, shake), rand(-shake, shake)); scenery(); }
+  g.translate(-left, 0);
 
   for (const s of spawns) if (s.t < s.warn) {
     const k = 1 - s.t / s.warn, d = TYPES[s.type];
@@ -1891,7 +1961,7 @@ function draw() {
     g.globalAlpha = 1;
     if (p.atk > 0) drawSlash();
     drawCrystals(true);
-    if (p.who === me && !players[1 - me].gone) { const y = p.y - 78 + Math.sin(time * 5) * 3; poly("#24152b", p.x - 11, y - 9, p.x + 11, y - 9, p.x, y + 7); poly(p.color, p.x - 7, y - 7, p.x + 7, y - 7, p.x, y + 3); } // Pfeil über der eigenen Figur
+    if (p.who === me && !alone()) { const y = p.y - 78 + Math.sin(time * 5) * 3; poly("#24152b", p.x - 11, y - 9, p.x + 11, y - 9, p.x, y + 7); poly(p.color, p.x - 7, y - 7, p.x + 7, y - 7, p.x, y + 3); } // Pfeil über der eigenen Figur
   });
   drawFx();
   for (const s of shots) {
@@ -1910,6 +1980,7 @@ function draw() {
     g.fillStyle = "#ffc46b"; g.beginPath(); g.arc(s.x, s.y, s.r - 3, 0, 7); g.fill();
   }
   for (const q of parts) {
+    if (q.x < left - 40 || q.x > left + VW + 40) continue;
     g.fillStyle = q.color; const k = q.life / q.max;
     if (q.len) { // Windstreifen in Flugrichtung
       g.save(); g.translate(q.x, q.y); g.rotate(Math.atan2(q.vy, q.vx)); g.globalAlpha = k; g.fillRect(-q.len / 2, -q.r * k / 2, q.len, q.r * k); g.restore(); continue;
@@ -1921,37 +1992,43 @@ function draw() {
 
   // Anzeige
   g.setTransform(1, 0, 0, 1, 0, 0);
+  if (mode !== "menu") drawMarkers();
   g.fillStyle = "#24152b"; g.textAlign = "center";
   updateHud(); // Herzen, Welle und Punkte stehen auf dem Handy als gut lesbare Leiste außerhalb der Zeichenfläche
   const boss = enemies.find(e => e.boss);
   if (boss) drawBossBar(boss);
   if (powerup && notice <= 0 && mode === "play") {
-    g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText(p.blade || p.hp <= 0 ? "Dein Mitspieler wählt noch" : "Wähle dein Schwert", W / 2, 170);
+    g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText(p.blade || p.hp <= 0 ? "Es wählen noch nicht alle" : "Wähle dein Schwert", VW / 2, 170);
   }
-  if (mode === "choose" && $("choice").hidden) { g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText("Dein Mitspieler wählt noch", W / 2, 190); }
+  if (mode === "choose" && $("choice").hidden) { g.font = "bold 44px 'Trebuchet MS', sans-serif"; g.fillText("Es wählen noch nicht alle", VW / 2, 190); }
   if (notice > 0 && mode === "play") {
     g.globalAlpha = Math.min(1, notice * 2); g.font = "bold 54px 'Trebuchet MS', sans-serif";
-    g.fillText(noticeText, W / 2, 190); g.globalAlpha = 1;
+    g.fillText(noticeText, VW / 2, banner > 0 ? 160 : 190); g.globalAlpha = 1;
   }
   if (banner > 0 && mode === "play") {
     g.globalAlpha = Math.min(1, banner * 2); g.font = "bold 84px 'Trebuchet MS', sans-serif";
-    g.fillText(`Welle ${wave}`, W / 2, 260);
-    if ((wave - 1) % CFG.bossEvery === 0) { g.font = "bold 34px 'Trebuchet MS', sans-serif"; g.fillText(MAP.name, W / 2, 310); }
+    g.fillText(`Welle ${wave}`, VW / 2, 260);
+    if ((wave - 1) % CFG.bossEvery === 0) { g.font = "bold 34px 'Trebuchet MS', sans-serif"; g.fillText(MAP.name, VW / 2, 310); }
     g.globalAlpha = 1;
   }
-  if (fade > 0) { g.fillStyle = `rgba(42,22,38,${fade})`; g.fillRect(0, 0, W, H); }
+  if (fade > 0) { g.fillStyle = `rgba(42,22,38,${fade})`; g.fillRect(0, 0, VW, H); }
 }
 
 // ---------- Koop: Verbindung ----------
-// Der Gastgeber berechnet das ganze Spiel. Der Gast schickt nur Eingaben und bekommt 30-mal pro Sekunde den Stand.
-// Die Verbindung läuft direkt zwischen beiden Geräten (WebRTC), PeerJS vermittelt nur den Kontakt.
-const PREFIX = "arena-koop-", SEND_EVERY = 1 / 30, DELAY = 0.07, TIMEOUT = 12;
-let peer = null, conn = null, lastHeard = 0, lastSent = 0, seen = null, events = [], ids = 0;
+// Der Gastgeber berechnet das ganze Spiel. Die Gäste schicken nur Eingaben und bekommen 25-mal pro Sekunde den Stand.
+// Die Verbindung läuft direkt vom Gastgeber zu jedem Gast (WebRTC), PeerJS vermittelt nur den Kontakt.
+const PREFIX = "arena-koop-", SEND_EVERY = 1 / 25, DELAY = 0.075, TIMEOUT = 12;
+let peer = null, conn = null, lastHeard = 0, lastSent = 0, events = [], ids = 0; // conn: Verbindung des Gastes zum Gastgeber
+const seats = Array(MAX).fill(null), seatIds = Array(MAX).fill(""); // Gastgeber: Verbindung je Spielernummer; wer dort zuletzt saß
 let buffer = [], clock = null; // Gast: empfangene Stände und Uhrenabstand zum Gastgeber
 const now = () => performance.now() / 1000;
 const invited = () => (/^#([a-z0-9]{12})$/.exec(location.hash) || [])[1];
-const encode = data => JSON.stringify(data, (k, v) => typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
-function send(data) { if (conn && conn.open) conn.send(encode(data)); }
+const encode = data => JSON.stringify(data, (k, v) => typeof v !== "number" ? v : Math.abs(v) >= 20 && k !== "T" ? Math.round(v * 10) / 10 : Math.round(v * 1000) / 1000);
+function send(data) { // Gastgeber: an alle, Gast: an den Gastgeber
+  const text = encode(data);
+  if (role === "host") { for (const s of seats) if (s && s.c.open && !(s.c.dataChannel?.bufferedAmount > 200000)) s.c.send(text); }
+  else if (conn && conn.open) conn.send(text);
+}
 
 // Effekte und Töne entstehen beim Gastgeber und werden beim Gast nachgespielt
 let quietDepth = 0;
@@ -1983,16 +2060,17 @@ function initAudio() {
 function lobby(title, info, button, busy = false) {
   show(title, info, button); $("go").disabled = busy;
 }
+const crew = () => present() < MAX ? `${present()} von ${MAX} Spielern sind da. Es können noch welche dazukommen.` : "Alle 5 Spieler sind da!";
 function showInvite() {
-  $("invite").hidden = !(role === "host" && !linked);
+  $("invite").hidden = !(role === "host" && present() < MAX);
   if (role === "host" && mode === "menu") {
-    if (linked) lobby("Arena", "Dein Mitspieler ist da!", "Kampf starten");
-    else lobby("Arena", "Schick diesen Link deinem Mitspieler. Lass diese Seite dabei offen.", "Schon mal allein anfangen");
+    if (linked) lobby("Arena", crew(), "Kampf starten");
+    else lobby("Arena", "Schick diesen Link an bis zu 4 Freunde. Lass diese Seite dabei offen.", "Schon mal allein anfangen");
   }
 }
 function firstScreen() {
   if (invited()) lobby("Einladung", "Du wurdest zum gemeinsamen Kampf eingeladen.", "Mitspielen");
-  else lobby("Arena", "Kämpft zu zweit gegen alle Wellen und Bosse.", "Einladungslink erstellen");
+  else lobby("Arena", "Kämpft zu fünft gegen alle Wellen und Bosse. Zu zweit geht auch.", "Einladungslink erstellen");
   $("invite").hidden = true;
 }
 function askStart() { if (role === "guest") send({ k: "go" }); else if (role === "host") start(); }
@@ -2022,7 +2100,7 @@ function failed(type) {
   const text = TROUBLE[type] || "Die Verbindung klappt gerade nicht. Prüfe das Internet und versuch es noch mal.";
   quit(); lobby("Keine Verbindung", text, "Nochmal versuchen");
 }
-function quit() { role = ""; linked = false; me = 0; const old = peer; peer = conn = null; old?.destroy(); mode = "menu"; reset(); $("choice").hidden = true; $("invite").hidden = true; }
+function quit() { role = ""; linked = false; me = 0; const old = peer; peer = conn = null; seats.fill(null); seatIds.fill(""); old?.destroy(); mode = "menu"; reset(); $("choice").hidden = true; $("invite").hidden = true; }
 function ready() {
   if (typeof Peer !== "undefined") return true;
   lobby("Keine Verbindung", "Die Verbindungstechnik konnte nicht geladen werden. Prüfe das Internet und lade die Seite neu.", "Nochmal versuchen");
@@ -2040,21 +2118,30 @@ function host() {
   });
   mine.on("connection", c => c.on("open", () => {
     if (peer !== mine) return c.close();
-    if (linked) { c.send(encode({ k: "full" })); setTimeout(() => c.close(), 500); return; }
-    conn = c; linked = true; seen = null; events = []; lastHeard = now();
-    c.on("data", text => { if (conn === c) { lastHeard = now(); try { fromGuest(JSON.parse(text)); } catch (err) { console.warn("Nachricht verworfen", err); } } });
-    c.on("close", () => { if (conn === c) guestLeft(); });
-    Object.assign(players[1], { gone: false, in: idleInput() }); if (players[1].hp > 0) players[1].inv = 2;
-    if (mode !== "menu") { notice = 2; noticeText = "Dein Mitspieler ist da!"; }
-    showInvite(); sendState();
+    // Wer zurückkommt, bekommt seine alte Figur. Sonst ein Platz, auf dem noch niemand saß, zur Not ein verlassener.
+    const id = typeof c.metadata?.id === "string" ? c.metadata.id.slice(0, 40) : "", free = [1, 2, 3, 4].filter(i => !seats[i]);
+    const who = free.find(i => id && seatIds[i] === id) ?? free.find(i => !seatIds[i]) ?? free[0];
+    if (!who) { c.send(encode({ k: "full" })); setTimeout(() => c.close(), 500); return; }
+    const seat = seats[who] = { c, who, seen: null, heard: now() }, back = id && seatIds[who] === id;
+    seatIds[who] = id || "?"; linked = true; events = [];
+    c.on("data", text => { if (seats[who] === seat) { seat.heard = now(); try { fromGuest(JSON.parse(text), seat); } catch (err) { console.warn("Nachricht verworfen", err); } } });
+    c.on("close", () => { if (seats[who] === seat) guestLeft(who); });
+    if (!back) picks[who] = null;
+    if (!back) players[who] = newPlayer(who, clamp((active()[0] || players[0]).x + rand(-60, 60), LEFT + 30, RIGHT - 30));
+    Object.assign(players[who], { gone: false, in: idleInput() }); if (players[who].hp > 0) players[who].inv = 2;
+    if (mode !== "menu") { notice = 2; noticeText = "Ein Mitspieler ist da!"; }
+    c.send(encode({ k: "seat", who })); showInvite(); sendState();
   }));
   mine.on("disconnected", () => setTimeout(() => { if (peer === mine && !mine.destroyed) mine.reconnect(); }, 2000));
   mine.on("error", err => { if (peer === mine && !role) failed(err.type); });
 }
-function guestLeft() {
-  linked = false; conn = null; players[1].gone = true;
-  if (mode === "play") { notice = 2.5; noticeText = "Dein Mitspieler ist weg"; if (!active().length) gameOver(); }
+function guestLeft(who) {
+  seats[who] = null; linked = seats.some(Boolean); players[who].gone = true;
+  if (mode === "play") { notice = 2.5; noticeText = "Ein Mitspieler ist weg"; if (!active().length) gameOver(); }
   settle(); showInvite();
+}
+function guestId() { // merkt sich diesen Tab, damit man nach dem Neuladen seine Figur wiederbekommt
+  try { return sessionStorage.arenaId ||= Math.random().toString(36).slice(2) + Date.now().toString(36); } catch { return ""; }
 }
 function join(code) {
   if (!ready()) return;
@@ -2064,7 +2151,7 @@ function join(code) {
   let trouble; const giveUp = setTimeout(() => { if (peer === mine && !linked) failed(trouble); }, 45000);
   const knock = () => {
     if (peer !== mine || linked) return;
-    const c = conn = mine.connect(PREFIX + code, { reliable: true, serialization: "raw" });
+    const c = conn = mine.connect(PREFIX + code, { reliable: true, serialization: "raw", metadata: { id: guestId() } });
     c.on("open", () => {
       if (peer !== mine) return;
       clearTimeout(giveUp); role = "guest"; linked = true; me = 1; buffer = []; clock = null; lastHeard = now();
@@ -2083,38 +2170,47 @@ function join(code) {
 setInterval(() => { // hält die Verbindung wach und bemerkt, wenn die andere Seite verschwindet
   if (!linked) return;
   send({ k: "ping" });
-  if (now() - lastHeard > TIMEOUT) conn.close();
+  if (role === "guest") { if (now() - lastHeard > TIMEOUT) conn.close(); }
+  else for (const s of seats) if (s && now() - s.heard > TIMEOUT) s.c.close();
 }, 1000);
 
 // ----- Gastgeber -----
 const num = (v, a, b) => Number.isFinite(v) ? clamp(v, a, b) : 0;
 const pair = (v, a, b) => Array.isArray(v) ? [num(v[0], a, b), num(v[1], a, b)] : null;
-function fromGuest(m) {
+function fromGuest(m, seat) {
+  const q = players[seat.who];
   if (m.k === "in") {
-    players[1].in = { move: Math.sign(num(m.in.move, -1, 1)), down: !!m.in.down, hold: !!m.in.hold, mouse: pair(m.in.mouse, -W, 2 * W), stick: pair(m.in.stick, -1, 1) || [0, 0], ang: Number.isFinite(m.in.ang) ? m.in.ang : null };
-    if (seen) for (const kind in counts) if (m.c[kind] > seen[kind]) act(players[1], kind);
-    seen = m.c;
+    q.in = { move: Math.sign(num(m.in.move, -1, 1)), down: !!m.in.down, hold: !!m.in.hold, mouse: pair(m.in.mouse, -VW, W + VW), stick: pair(m.in.stick, -1, 1) || [0, 0], ang: Number.isFinite(m.in.ang) ? m.in.ang : null };
+    if (seat.seen) for (const kind in counts) if (m.c[kind] > seat.seen[kind]) act(q, kind);
+    seat.seen = m.c;
   } else if (m.k === "go") { if (["menu", "pause", "over"].includes(mode)) start(); }
   else if (m.k === "pause") { pause(); sendState(); }
-  else if (m.k === "pick") pick(1, m.i, m.shade);
+  else if (m.k === "pick") pick(seat.who, m.i, m.shade);
 }
-const PRIVATE = ["scarf", "hit", "dashHit", "in"]; // braucht der Gast nicht
+// Um Daten zu sparen, geht nur über die Leitung, was vom Normalwert abweicht und was ein Gast zum Zeichnen braucht
+const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "step", "volleys", "lit"]; // innere Werte der Gegner
+const PRIVATE = ["scarf", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
+const slim = q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)));
+const BLANK = { ...slim(newPlayer(0, 0)), gone: true };
 function sendState() {
-  if (role !== "host" || !linked || !conn.open || conn.dataChannel?.bufferedAmount > 200000) return;
+  if (role !== "host" || !linked) return;
   lastSent = now();
   for (const o of [...enemies, ...shots]) o.id ??= ++ids;
   send({
-    k: "s", T: lastSent, mode, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns, shots, over: overlayText, picked: !!picks[1],
-    players: players.map(q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)))),
-    enemies: enemies.map(e => Object.fromEntries(Object.entries(e).filter(([k, v]) => k === "type" || TYPES[e.type][k] !== v))),
+    k: "s", T: lastSent, mode, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots, over: overlayText, picked: picks.map(Boolean), w: W,
+    players: players.map(q => q.gone ? {} : Object.fromEntries(Object.entries(slim(q)).filter(([k, v]) => v !== BLANK[k]))),
+    enemies: enemies.map(e => Object.fromEntries(Object.entries(e).filter(([k, v]) => k === "type" || (TYPES[e.type][k] !== v && !INNER.includes(k) && !(k === "vx" && !e.boss) && !(k === "flash" && v <= 0))))),
     events: events.splice(0),
   });
 }
 
 // ----- Gast -----
 function fromHost(m) {
-  if (m.k === "full") { quit(); return lobby("Schon voll", "In dieser Arena kämpfen bereits zwei.", "Nochmal versuchen"); }
+  if (m.k === "full") { quit(); return lobby("Schon voll", "In dieser Arena kämpfen bereits fünf.", "Nochmal versuchen"); }
+  if (m.k === "seat") { me = clamp(m.who | 0, 1, MAX - 1); reset(); return; }
   if (m.k !== "s") return;
+  m.players = COLORS.map((_, i) => ({ ...BLANK, ...m.players[i] }));
+  if (m.mode === "menu" && mode === "menu") { players.forEach((q, i) => q.gone = m.players[i].gone); if ($("info").textContent !== crew()) lobby("Verbunden", crew(), "Kampf starten"); }
   m.enemies = m.enemies.filter(e => TYPES[e.type]).map(e => ({ ...TYPES[e.type], ...e }));
   const gap = now() - m.T; // der kleinste Abstand ist die beste Schätzung, langsam nachführen
   clock = clock === null || gap < clock ? gap : clock + (gap - clock) * 0.02;
@@ -2126,7 +2222,7 @@ function fromHost(m) {
   if (mode === m.mode) return;
   mode = m.mode;
   if (mode === "play") { overlay.hidden = true; $("choice").hidden = true; $("go").blur(); }
-  if (mode === "choose") { overlay.hidden = true; Object.assign(players[1], m.players[1]); if (!m.picked) openChoice(); }
+  if (mode === "choose") { overlay.hidden = true; Object.assign(players[me], m.players[me]); if (!m.picked[me]) openChoice(); }
 }
 const SMOOTH = ["x", "y", "run", "phase", "spin", "atk", "dashCd", "inv", "cut"];
 function blend(b, a, k) {
@@ -2142,7 +2238,8 @@ function showState() { // setzt das Bild aus den zwei Ständen rund um den gezei
   const t = now() - clock - DELAY;
   while (buffer.length > 2 && buffer[1].T <= t) buffer.shift();
   const a = buffer[0], b = buffer[1] || a, k = b === a ? 1 : clamp((t - a.T) / (b.T - a.T || 1), 0, 1);
-  if (MAPS[b.map] && MAPS[b.map] !== MAP) setMap(MAPS[b.map]);
+  const width = clamp(b.w | 0, VW, VW + GROW * (MAX - 1));
+  if (MAPS[b.map] && (MAPS[b.map] !== MAP || width !== W)) { setMap(MAPS[b.map], width); cam = clamp(cam, 0, W - VW); }
   ({ wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns } = b);
   enemies = b.enemies.map(e => blend(e, a.enemies.find(o => o.id === e.id), k));
   shots = b.shots.map(s => blend(s, a.shots.find(o => o.id === s.id), k));
@@ -2167,6 +2264,7 @@ function frame(t) {
     while (acc >= STEP) { guestStep(STEP); acc -= STEP; }
   } else {
     players[0].in = readInput();
+    for (const s of seats) if (s && now() - s.heard > 1.5) players[s.who].in = idleInput(); // meldet sich gerade nicht: nicht weiterlaufen lassen
     while (acc >= STEP) { update(STEP); acc -= STEP; }
     if (now() - lastSent >= SEND_EVERY - 0.004) sendState();
   }
