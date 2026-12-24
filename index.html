@@ -598,6 +598,7 @@ function reset() {
   const here = players.filter(q => !q.gone);
   here.forEach((q, i) => { q.x = W / 2 + (i - (here.length - 1) / 2) * 90; for (const s of q.scarf) s.x = q.x; });
   cam = camGoal();
+  weather = null; weatherWait = rand(5, 9);
   wave = 0; score = 0; waveDelay = 0.8; banner = 0; shake = 0; hitstop = 0;
 }
 
@@ -1059,9 +1060,70 @@ function poisonTick(e) { // je mehr Stapel, desto mehr Schaden
 }
 // So schnell handelt ein Gegner gerade: Gift und Kälte bremsen, Bosse nur wenig
 function paceOf(e) {
-  const f = (e.psn > 0 ? 1 - e.drag : 1) * (e.chill > 0 ? 1 - chillOf(e.cold || 1) : 1);
+  const f = (1 - 0.3 * during("heat")) * (e.psn > 0 ? 1 - e.drag : 1) * (e.chill > 0 ? 1 - chillOf(e.cold || 1) : 1);
   return e.boss ? 1 - (1 - f) * 0.35 : f;
 }
+
+// ---------- Wetter: jede Karte hat drei eigene Ereignisse. Sie laufen nach ihrer eigenen Uhr, egal welche Welle gerade ist ----------
+// wind: schiebt alle zur Seite, every: Pause zwischen zwei Einschlägen, noise: Rauschen [Filter, Frequenz, Lautstärke]
+const WEATHER = {
+  storm:     { name: "Gewitter", text: "Weg von den Lichtsäulen, dort schlägt der Blitz ein", every: 1.5, noise: ["highpass", 2200, 0.022] },
+  leaves:    { name: "Herbststurm", text: "Der Wind schiebt dich", wind: 120, noise: ["bandpass", 480, 0.09] },
+  gold:      { name: "Goldene Sonne", text: "Dein Dash lädt doppelt so schnell" },
+  blizzard:  { name: "Schneesturm", text: "Der Wind schiebt dich", wind: 140, noise: ["bandpass", 700, 0.09] },
+  hail:      { name: "Hagel", text: "Achtung, Eis fällt vom Himmel", every: 0.75, noise: ["highpass", 3400, 0.016] },
+  aurora:    { name: "Polarlicht", text: "Du läufst schneller" },
+  sand:      { name: "Sandsturm", text: "Der Wind schiebt dich, und du siehst schlechter", wind: 160, noise: ["bandpass", 380, 0.11] },
+  heat:      { name: "Hitzewelle", text: "Die Hitze macht Gegner langsamer" },
+  meteors:   { name: "Sternschnuppen", text: "Achtung, Sterne fallen vom Himmel", every: 1.1 },
+  monsoon:   { name: "Monsunregen", text: "Der Boden ist rutschig", noise: ["highpass", 1700, 0.032] },
+  fog:       { name: "Sumpfnebel", text: "Im Nebel sind Gegner schwer zu sehen", noise: ["bandpass", 260, 0.05] },
+  fireflies: { name: "Glühwürmchen", text: "Ihr Licht heilt dich nach und nach" },
+};
+const CLIMATE = [["storm", "leaves", "gold"], ["blizzard", "hail", "aurora"], ["sand", "heat", "meteors"], ["monsoon", "fog", "fireflies"]]; // in der Reihenfolge von MAPS
+let weather = null, weatherWait = 8, weatherBag = [], weatherLast = "";
+const weatherPower = () => weather ? clamp(Math.min(weather.t, weather.dur - weather.t) / 1.5, 0, 1) : 0; // zieht langsam auf und wieder ab
+const during = id => weather && weather.id === id ? weatherPower() : 0;
+const windPush = () => weather && WEATHER[weather.id].wind ? WEATHER[weather.id].wind * weather.dir * weatherPower() : 0;
+function startWeather(id) {
+  const map = MAPS.indexOf(MAP), list = CLIMATE[map];
+  weatherBag = weatherBag.filter(k => list.includes(k));
+  if (!weatherBag.length) weatherBag = [...list].sort(() => Math.random() - 0.5); // erst alle drei, dann neu gemischt
+  if (weatherBag.length > 1 && weatherBag[0] === weatherLast) weatherBag.push(weatherBag.shift()); // nie zweimal dasselbe hintereinander
+  if (id) weatherBag = weatherBag.filter(k => k !== id); else id = weatherBag.shift();
+  weather = { id, map, t: 0, dur: rand(14, 20), dir: Math.random() < 0.5 ? -1 : 1, hit: 1.8, heal: 0 }; weatherLast = id;
+  sound(300, 520, 0.5, "sine", 0.05);
+}
+function updateWeather(dt) {
+  if (weather && weather.map !== MAPS.indexOf(MAP)) { weather = null; weatherWait = rand(4, 8); } // neue Karte, neues Wetter
+  if (!weather) { if ((weatherWait -= dt) <= 0) startWeather(); return; }
+  weather.t += dt;
+  if (weather.t >= weather.dur) { weather = null; weatherWait = rand(8, 16); return; }
+  const w = WEATHER[weather.id], team = active();
+  if (w.every && weather.t < weather.dur - 2 && team.length && (weather.hit -= dt) <= 0) { // Einschläge in der Nähe eines Spielers, immer mit Vorwarnung
+    weather.hit = w.every * rand(0.75, 1.3) / (1 + 0.4 * (team.length - 1));
+    const q = team[Math.floor(Math.random() * team.length)], x = clamp(q.x + rand(-300, 300), LEFT + 30, RIGHT - 30);
+    if (weather.id === "storm") shots.push({ x, y: FLOOR - 4, vx: 0, vy: 0, r: 0, strike: true, fixed: true, mine: false, wait: STRIKE_WAIT, life: 0.28 });
+    else if (weather.id === "hail") shots.push({ x, y: 34, vx: 0, vy: 760, r: 10, ice: true, small: true, mine: false, wait: 0.8, life: 3 });
+    else shots.push({ x: clamp(x - weather.dir * 330, LEFT + 20, RIGHT - 20), y: 30, vx: weather.dir * 420, vy: 760, r: 13, meteor: true, goo: "#ffb13c", mine: false, wait: 0.9, life: 3 });
+  }
+  if (weather.id === "fireflies" && (weather.heal += dt) >= 6) { weather.heal = 0; for (const q of team) if (q.hp < q.maxHp) as(q, () => healOne("#e9ff8a")); }
+}
+const STRIKE_WAIT = 1;
+let airNoise = null;
+function weatherSound() { // Regen und Wind als leises Rauschen im Hintergrund
+  if (!audio) return;
+  const spec = weather && mode === "play" && !muted && WEATHER[weather.id].noise, t = audio.currentTime;
+  if (spec && !airNoise) {
+    const b = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const n = audio.createBufferSource(), flt = audio.createBiquadFilter(), v = audio.createGain();
+    n.buffer = b; n.loop = true; v.gain.value = 0; n.connect(flt).connect(v).connect(audio.destination); n.start(); airNoise = { flt, v };
+  }
+  if (!airNoise) return;
+  if (spec) { airNoise.flt.type = spec[0]; airNoise.flt.frequency.setTargetAtTime(spec[1] * (1 + 0.3 * Math.sin(time * 0.9) + 0.15 * Math.sin(time * 2.3)), t, 0.2); }
+  airNoise.v.gain.setTargetAtTime(spec ? spec[2] * weatherPower() : 0, t, 0.25);
+}
+setInterval(weatherSound, 120);
 
 // ---------- Physik: y ist immer die Unterkante einer Figur ----------
 function moveBody(b, dt) {
@@ -1436,11 +1498,15 @@ function pillar(x) {
 }
 const PILLAR = 225; // Höhe der Sandsäulen
 function erupt(s) { // Vorwarnung vorbei: Säule bricht aus oder Strahl brennt
-  if (s.root) { burst(s.x, FLOOR - 10, "#6b4a2c", 8, 460); if (!s.quiet) { kick(8); sound(130, 45, 0.35, "sawtooth", 0.08); } }
+  if (s.strike) { // Blitz: trifft auch Gegner, die dort stehen
+    burst(s.x, FLOOR - 10, "#fff6b0", 18, 560); kick(9); sound(110, 34, 1, "sawtooth", 0.08); sound(2600, 200, 0.18, "square", 0.03);
+    for (const e of enemies) if (Math.abs(e.x - s.x) < e.w / 2 + 16) hurtEnemy(e, 3, 0, 0, "#fff6b0");
+  } else if (s.root) { burst(s.x, FLOOR - 10, "#6b4a2c", 8, 460); if (!s.quiet) { kick(8); sound(130, 45, 0.35, "sawtooth", 0.08); } }
   else if (s.pillar) { burst(s.x, FLOOR - 10, "#e8c98a", 16, 560); kick(5); sound(150, 60, 0.25, "sawtooth", 0.06); }
   else if (s.ray && !s.quiet) { kick(9); sound(1400, 180, 0.4, "sawtooth", 0.07); }
 }
 function touchesPlayer(s) {
+  if (s.strike) return Math.abs(s.x - p.x) < p.w / 2 + 16;
   if (s.puddle) return Math.abs(s.x - p.x) < s.r + 6 && p.grounded && Math.abs(p.y - s.y) < 6;
   if (s.pillar) return Math.abs(s.x - p.x) < p.w / 2 + 20 && p.y > FLOOR - PILLAR;
   const dx = p.x - s.x, dy = p.y - 27 - s.y;
@@ -1665,6 +1731,7 @@ function updatePlayer(dt) {
   for (const k of ["coyote", "buffer", "drop", "dashCd", "dashBuffer", "atk", "atkCd", "atkBuffer", "inv", "spin", "cut", "gift", "leech", "surge"]) p[k] = Math.max(0, p[k] - dt);
   const move = p.in.move;
   const cy = p.y - p.h / 2;
+  p.dashCd = Math.max(0, p.dashCd - dt * during("gold"));
 
   // Dash in Richtung des Sticks
   if (p.blade === "ice" && p.dashBuffer > 0 && p.dashCd <= 0) { // Eisschwert: Eiszapfen statt Dash
@@ -1694,8 +1761,8 @@ function updatePlayer(dt) {
     }
     if (p.dash <= 0) { p.vx *= 0.32; p.vy *= 0.25; }
   } else {
-    const a = p.grounded ? CFG.accel : CFG.airAccel;
-    p.vx = approach(p.vx, move * p.speed, a * dt);
+    const a = p.grounded ? CFG.accel * (1 - 0.8 * during("monsoon")) : CFG.airAccel;
+    p.vx = approach(p.vx, move * p.speed * (1 + 0.25 * during("aurora")) + windPush(), a * dt);
     p.vy = Math.min(p.vy + CFG.gravity * dt, CFG.maxFall);
     if (p.grounded && p.y < FLOOR && p.in.down) p.drop = 0.15;
     // Sprung und Doppelsprung
@@ -1756,7 +1823,8 @@ function updateScarf(dt) {
 function shotTrail(s, dt) {
     if (s.cloud) { if (Math.random() < dt * 30) { const a = rand(0, 7), r = rand(0, s.r); wisp(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6, rand(-15, 15), rand(-40, -10), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.5, 1), { grow: rand(8, 18) }); } return; }
     if (s.small && Math.random() > 0.3) return; // kleine Geschosse ziehen nur wenige Funken
-    if (s.goo && !s.mud && Math.random() < dt * 40) wisp(s.x + rand(-5, 5), s.y + rand(-5, 5), -s.vx * 0.05, rand(-40, 0), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.25, 0.5), { grow: rand(4, 9) });
+    if (s.meteor && Math.random() < dt * 60) wisp(s.x + rand(-6, 6), s.y + rand(-6, 6), rand(-20, 20), rand(-40, 0), SPARKS.fire[Math.floor(rand(0, 3))], rand(0.25, 0.5), { grow: rand(5, 11) });
+    if (s.goo && !s.mud && !s.meteor && Math.random() < dt * 40) wisp(s.x + rand(-5, 5), s.y + rand(-5, 5), -s.vx * 0.05, rand(-40, 0), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.25, 0.5), { grow: rand(4, 9) });
     if (s.puddle && Math.random() < dt * 14) wisp(s.x + rand(-s.r, s.r) * 0.8, s.y - 4, rand(-8, 8), rand(-70, -30), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.4, 0.8), { grow: rand(3, 8) });
     if (s.moon && Math.random() < dt * 70) wisp(s.x + rand(-6, 6), s.y + (s.small ? rand(-6, 6) : rand(-26, 26)), -s.vx * 0.05, rand(-20, 20), SPARKS.moon[Math.floor(rand(0, 3))], rand(0.2, 0.45), { grow: rand(3, 8) });
     if (s.rune && Math.random() < dt * 60) wisp(s.x + rand(-9, 9), s.y + rand(-9, 9), s.vx * 0.06, s.vy * 0.06, pickColor(RUNE), rand(0.25, 0.5), { grow: rand(7, 14) }); // Frostnebel der Frostrune
@@ -1829,11 +1897,12 @@ function update(dt) {
   if (mode !== "play") return;
   if (hitstop > 0) { hitstop -= dt; return; }
   banner -= dt;
+  updateWeather(dt);
   for (const q of active()) as(q, () => updatePlayer(dt));
   const full = enemies.length >= 10 + 4 * present(); // zu viele auf einmal: der Nachschub wartet kurz
   for (const s of spawns) { if (full && s.t > s.warn && s.t - dt <= s.warn) continue; s.t -= dt; if (s.t <= 0) addEnemy(s); }
   spawns = spawns.filter(s => s.t > 0);
-  for (const e of enemies) if (e.hp > 0 && mode === "play") as(targetOf(e, dt), () => updateEnemy(e, dt * paceOf(e)));
+  for (const e of enemies) if (e.hp > 0 && mode === "play") as(targetOf(e, dt), () => { if (!e.boss && e.type !== "decoy") e.x = clamp(e.x + windPush() * 0.4 * dt, LEFT + e.w / 2, RIGHT - e.w / 2); updateEnemy(e, dt * paceOf(e)); });
   for (const e of enemies) if (e.hp > 0) {
     if (e.chill > 0) e.chill -= dt;
     if (e.psn > 0) { e.psn -= dt; e.psnT -= dt; if (e.psnT <= 0) { e.psnT = 1; poisonTick(e); } } // Gift wirkt jede Sekunde
@@ -2293,6 +2362,117 @@ function drawWitch(e) {
   g.restore();
   if (rest) for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(e.x + e.face * 8 + Math.cos(a) * 34, e.y - 158 + Math.sin(a) * 9, 4.5, 0, 7); g.fill(); } // Sternchen
 }
+// ---------- Wetter zeichnen ----------
+const DOTS = Array.from({ length: 170 }, () => [Math.random(), Math.random(), Math.random(), Math.random()]); // feste Zufallswerte je Tropfen, Flocke oder Blatt
+const PUFFS = {};
+function puff(color, x, y, w, h, alpha) { // weiche Wolke
+  const c = PUFFS[color] ??= (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const b = c.getContext("2d"), r = b.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, `rgba(${color},1)`); r.addColorStop(0.45, `rgba(${color},.65)`); r.addColorStop(1, `rgba(${color},0)`); b.fillStyle = r; b.fillRect(0, 0, 128, 128); return c; })();
+  g.globalAlpha = alpha; g.drawImage(c, x - w / 2, y - h / 2, w, h); g.globalAlpha = 1;
+}
+const wrap = (v, size) => ((v % size) + size) % size;
+function drift(n, vx, vy, each) { // n Teilchen ziehen endlos durchs Bild, each(x, y, Zufallswerte)
+  for (let i = 0; i < n; i++) { const d = DOTS[i], s = 0.7 + 0.6 * d[2]; each(wrap(d[0] * (VW + 200) + vx * s * time - cam, VW + 200) - 100, wrap(d[1] * (FLOOR + 60) + vy * s * time, FLOOR + 60) - 30, d); }
+}
+function weatherBox() { g.save(); g.beginPath(); g.rect(Math.max(0, LEFT - cam), 0, Math.min(VW, RIGHT - cam) - Math.max(0, LEFT - cam), FLOOR); g.clip(); } // nur zwischen den Wänden
+function skyTint(rgb, alpha) { const s = g.createLinearGradient(0, 0, 0, FLOOR); s.addColorStop(0, `rgba(${rgb},${alpha * 0.25})`); s.addColorStop(0.3, `rgba(${rgb},${alpha})`); s.addColorStop(1, `rgba(${rgb},${alpha * 0.6})`); g.fillStyle = s; g.fillRect(0, 0, VW, FLOOR); }
+function weatherBack() { // hinter den Figuren: Licht, Wolken, Himmel
+  const k = weatherPower(); if (!k) return;
+  const id = weather.id; weatherBox();
+  if (id === "storm" || id === "monsoon" || id === "hail") {
+    skyTint({ storm: "70,52,84", monsoon: "40,72,70", hail: "60,78,120" }[id], 0.42 * k);
+    const c = { storm: "196,176,190", monsoon: "178,200,186", hail: "214,224,242" }[id];
+    for (let i = 0; i < 9; i++) puff(c, wrap(DOTS[i][0] * 1700 + time * (14 + 12 * DOTS[i][1]), 1700) - 210, 30 + DOTS[i][2] * 60, 430, 170, 0.85 * k);
+  } else if (id === "gold") {
+    g.save(); g.translate(640, 235); g.rotate(time * 0.05);
+    for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.fillStyle = `rgba(255,240,170,${0.2 * k * (0.7 + 0.3 * Math.sin(time * 1.3 + i * 2))})`; g.beginPath(); g.moveTo(80, -14); g.lineTo(980, -120); g.lineTo(980, 120); g.lineTo(80, 14); g.fill(); }
+    g.restore(); puff("255,248,200", 640, 235, 460, 460, 0.6 * k);
+  } else if (id === "aurora") {
+    skyTint("26,34,92", 0.62 * k);
+    for (const [y, c, sp, h] of [[250, "90,255,190", 0.5, 170], [205, "120,190,255", -0.4, 150], [290, "200,130,255", 0.33, 140]]) for (let x = 0; x < VW; x += 8) {
+      const a = y + Math.sin(x / 170 + time * sp) * 38 + Math.sin(x / 67 - time * sp * 1.7) * 14, f = 0.3 * k * (0.55 + 0.45 * Math.sin(x / 43 + time * 1.4 * sp + y));
+      g.fillStyle = `rgba(${c},${f})`; g.fillRect(x, a - h * 0.6, 8, h * 0.6); g.fillStyle = `rgba(${c},${f * 0.45})`; g.fillRect(x, a - h, 8, h * 0.4); g.fillStyle = `rgba(255,255,255,${f * 0.8})`; g.fillRect(x, a - 4, 8, 5);
+    }
+  } else if (id === "heat") { // die Kulisse flimmert
+    for (let y = 250; y < FLOOR - 4; y += 6) g.drawImage(backdrop, Math.round(cam), y, VW, 6, Math.sin(y / 17 + time * 5) * 3 * k * ((y - 220) / 400), y, VW, 6);
+    skyTint("255,120,40", 0.3 * k); puff("255,250,215", 335, 165, 420 + Math.sin(time * 3) * 30, 420 + Math.sin(time * 3) * 30, 0.8 * k);
+  } else if (id === "meteors") {
+    skyTint("44,30,96", 0.66 * k);
+    for (let i = 0; i < 60; i++) { const d = DOTS[i], r = 1 + d[2] * 2; g.fillStyle = `rgba(255,250,220,${k * (0.4 + 0.5 * Math.sin(time * 3 + i))})`; g.fillRect(d[0] * VW, 90 + d[1] * 300, r, r); }
+    for (let i = 0; i < 5; i++) { const t = (time * 0.45 + DOTS[i][3]) % 1, x = DOTS[i][0] * VW + weather.dir * t * 420, y = 90 + DOTS[i][1] * 120 + t * 190; g.strokeStyle = `rgba(255,246,200,${0.8 * k * Math.sin(t * Math.PI)})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x - weather.dir * 70, y - 32); g.stroke(); }
+  } else if (id === "sand") skyTint("206,146,70", 0.5 * k);
+  else if (id === "blizzard") skyTint("205,220,245", 0.5 * k);
+  else if (id === "leaves") skyTint("214,110,50", 0.24 * k);
+  else if (id === "fog") skyTint("120,150,120", 0.4 * k);
+  else if (id === "fireflies") skyTint("22,48,62", 0.62 * k);
+  g.restore();
+}
+function weatherFront() { // vor den Figuren: Regen, Schnee, Sand, Nebel
+  const k = weatherPower(); if (!k) return;
+  const { id, dir } = weather, thin = calm ? 0.4 : touching ? 0.65 : 1, n = v => Math.round(v * k * thin); weatherBox(); g.lineCap = "round";
+  if (id === "storm" || id === "monsoon") {
+    const wet = id === "monsoon", vx = dir * (wet ? 90 : 260), vy = wet ? 1250 : 1100;
+    g.strokeStyle = wet ? "rgba(226,246,240,.6)" : "rgba(238,232,250,.5)"; g.lineWidth = wet ? 2.5 : 2; g.beginPath();
+    drift(n(wet ? 170 : 110), vx, vy, (x, y) => { g.moveTo(x, y); g.lineTo(x - vx * 0.026, y - vy * 0.026); }); g.stroke();
+    g.strokeStyle = "rgba(238,250,246,.7)"; g.lineWidth = 2; g.beginPath(); // Tropfen platzen am Boden
+    for (let i = 0; i < n(26); i++) { const t = (time * 2.4 + DOTS[i][1]) % 1, x = wrap(DOTS[i][0] * VW + Math.floor(time * 2.4 + DOTS[i][1]) * 377, VW); g.moveTo(x + 9 * t, FLOOR - 1); g.arc(x, FLOOR - 1, 9 * t, 0, Math.PI, true); } g.stroke();
+  } else if (id === "hail") { g.fillStyle = "rgba(255,255,255,.85)"; drift(n(60), dir * 60, 900, (x, y, d) => { const r = 1.5 + d[3] * 2; g.fillRect(x, y, r, r * 2.2); }); }
+  else if (id === "blizzard") {
+    g.fillStyle = "rgba(255,255,255,.92)"; g.beginPath(); drift(n(170), dir * 620, 170, (x, y, d) => { const r = 2 + d[3] * 3.5, yy = y + Math.sin(time * 3 + d[0] * 40) * 12; g.moveTo(x + r * 1.7, yy); g.ellipse(x, yy, r * 1.7, r, 0, 0, 7); }); g.fill();
+    for (let i = 0; i < 7; i++) puff("255,255,255", wrap(DOTS[i][0] * 1900 + dir * time * 330 * (0.7 + DOTS[i][2]), 1900) - 300, 120 + DOTS[i][1] * 460, 620, 190, 0.3 * k);
+  } else if (id === "sand") {
+    g.fillStyle = `rgba(222,168,92,${0.16 * k})`; g.fillRect(0, 0, VW, FLOOR);
+    for (let i = 0; i < 11; i++) puff("226,176,104", wrap(DOTS[i][0] * 1900 + dir * time * 460 * (0.7 + DOTS[i][2] * 0.6), 1900) - 300, 90 + DOTS[i][1] * 520, 640, 210, 0.5 * k);
+    g.strokeStyle = "rgba(255,232,180,.6)"; g.lineWidth = 2; g.beginPath(); drift(n(110), dir * 950, 40, (x, y, d) => { g.moveTo(x, y); g.lineTo(x - dir * (14 + 40 * d[3]), y - 1); }); g.stroke();
+  } else if (id === "leaves") drift(n(46), dir * 380, 110, (x, y, d) => {
+    g.save(); g.translate(x, y + Math.sin(time * 2.4 + d[0] * 30) * 26); g.rotate(time * (2 + 4 * d[2]) + d[1] * 6); g.scale(1, 0.35 + 0.65 * Math.abs(Math.sin(time * 3 + d[3] * 9)));
+    poly(["#c8381f", "#e8792a", "#f2b134", "#8f3a1c"][Math.floor(d[3] * 4)], -11, 0, -4, -7, 6, -5, 12, 0, 6, 5, -4, 7); g.restore();
+  });
+  else if (id === "gold") { g.fillStyle = "#fff3b0"; drift(n(40), 12, -26, (x, y, d) => { g.globalAlpha = 0.8 * k * Math.max(0, Math.sin(time * 2 + d[3] * 20)); const r = 2 + d[2] * 2.5; g.beginPath(); g.moveTo(x, y - r * 2); g.lineTo(x + r * 0.6, y); g.lineTo(x, y + r * 2); g.lineTo(x - r * 0.6, y); g.fill(); }); }
+  else if (id === "aurora") { g.fillStyle = "#e6fff6"; drift(n(36), 8, 34, (x, y, d) => { g.globalAlpha = 0.8 * k * Math.max(0, Math.sin(time * 2.4 + d[3] * 20)); g.fillRect(x, y, 3, 3); }); }
+  else if (id === "fog") for (let i = 0; i < 16; i++) puff(i % 2 ? "206,222,176" : "184,206,170", wrap(DOTS[i][0] * 1800 + dir * time * (22 + 26 * DOTS[i][2]) - cam, 1800) - 260, 440 + DOTS[i][1] * 190, 620, 230 + 50 * Math.sin(time * 0.6 + i), 0.5 * k);
+  else if (id === "fireflies") for (let i = 0; i < n(52); i++) {
+    const d = DOTS[i], x = wrap(d[0] * VW + Math.sin(time * (0.5 + d[2]) + i) * 70 - cam, VW), y = 170 + d[1] * 440 + Math.sin(time * (0.7 + d[3]) + i * 2) * 34, a = k * (0.35 + 0.65 * Math.max(0, Math.sin(time * 2.2 + i * 1.7)));
+    puff("214,255,96", x, y, 46, 46, a * 0.75); g.globalAlpha = a; g.fillStyle = "#fdffd8"; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill();
+  }
+  g.restore(); g.globalAlpha = 1;
+}
+const labelSpot = { at: -9, y: 56, size: 1, most: 620 };
+function weatherLabel() { // Schild oben in der Mitte: was los ist und was es bewirkt
+  const k = weatherPower(); if (!k) return;
+  if (Math.abs(time - labelSpot.at) > 0.5) { // unter die Anzeige setzen und auf kleinen Bildschirmen größer schreiben
+    const c = canvas.getBoundingClientRect(), h = $("hud").getBoundingClientRect(), css = c.width / VW || 1;
+    Object.assign(labelSpot, { at: time, y: Math.max(56, (h.bottom - c.top) / css + 8), size: clamp(0.78 / css, 1, 2.3), most: h.height ? 1140 : 620 });
+  }
+  const { name, text } = WEATHER[weather.id], arrow = windPush() ? (weather.dir > 0 ? " →" : " ←") : "";
+  g.save(); g.font = "bold 16px 'Trebuchet MS', sans-serif"; const a = g.measureText(name + arrow).width; g.font = "15px 'Trebuchet MS', sans-serif"; const w = a + g.measureText(text).width + 44, s = Math.min(labelSpot.size, labelSpot.most / w);
+  if (labelSpot.y + 32 * s > 140 && (notice > 0 || powerup)) return g.restore(); // Platz für die große Einblendung
+  g.globalAlpha = k; g.translate(VW / 2 - w * s / 2, labelSpot.y); g.scale(s, s);
+  g.fillStyle = "rgba(42,22,38,.78)"; g.beginPath(); g.roundRect(0, 0, w, 32, 9); g.fill(); g.fillStyle = "#ffc46b"; g.fillRect(9, 28, (w - 18) * (1 - weather.t / weather.dur), 2);
+  g.textAlign = "left"; g.font = "bold 16px 'Trebuchet MS', sans-serif"; g.fillText(name + arrow, 16, 21); g.fillStyle = "#fff1da"; g.font = "15px 'Trebuchet MS', sans-serif"; g.fillText(text, 28 + a, 21); g.restore();
+}
+function drawStrike(s) { // Blitzeinschlag mit Vorwarnung
+  if (s.wait > 0) {
+    const k = 1 - s.wait / STRIKE_WAIT; g.fillStyle = `rgba(255,240,150,${0.14 + 0.26 * k})`; g.fillRect(s.x - 17, 0, 34, FLOOR);
+    g.fillStyle = `rgba(255,250,214,${0.5 + 0.4 * Math.sin(time * 40)})`; for (let i = 0; i < 3; i++) g.fillRect(s.x - 15 + wrap(i * 13 + Math.floor(time * 24) * 7, 28), FLOOR - 6 - i * 9 * k, 4, 8); return;
+  }
+  const t = s.life / 0.28, step = Math.floor(time * 20) * 3.1 + s.x, zig = i => s.x + (i % 2 ? 1 : -1) * (9 + 17 * Math.abs(Math.sin(i * 12.9 + step))), row = i => FLOOR * (i + 0.35 * Math.sin(i * 7.7 + step)) / 13;
+  g.globalAlpha = Math.min(1, t * 1.6); g.lineJoin = "miter"; g.lineCap = "round";
+  puff("214,196,255", s.x, FLOOR / 2, 230, FLOOR * 1.25, 0.55 * Math.min(1, t * 1.6)); puff("255,246,190", s.x, FLOOR - 6, 210, 90, 0.9 * Math.min(1, t * 1.6)); g.globalAlpha = Math.min(1, t * 1.6);
+  for (const [color, w] of [["#8a5cf0", 13], ["#ffe45c", 7], ["#ffffff", 3]]) {
+    g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(s.x + 14, -10);
+    for (let i = 1; i < 13; i++) g.lineTo(zig(i), row(i)); g.lineTo(s.x, FLOOR); g.stroke();
+    g.lineWidth = w * 0.6; g.beginPath(); // Seitenäste
+    for (const [i, d] of [[3, 1], [7, -1]]) { const x = zig(i), y = row(i); g.moveTo(x, y); g.lineTo(x + d * 34, y + 26); g.lineTo(x + d * 30, y + 52); g.lineTo(x + d * 62, y + 84); } g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function drawMeteor(s) { // brennender Stern, der Kreis zeigt die Einschlagstelle
+  if (!s.mine) { const x = s.x + s.vx / s.vy * (FLOOR - s.y), a = 0.35 + 0.25 * Math.sin(time * 22); g.strokeStyle = `rgba(255,120,60,${a + 0.3})`; g.lineWidth = 4; g.beginPath(); g.ellipse(x, FLOOR, 27, 7, 0, 0, 7); g.stroke(); g.lineWidth = 3; g.setLineDash([12, 12]); g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(x, FLOOR); g.stroke(); g.setLineDash([]); }
+  g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx)); const f = Math.sin(time * 40) * 8;
+  if (!(s.wait > 0)) { poly("#e8542a", 6, -13, -40 - f, -5, -74 - f, 0, -40 + f, 6, 6, 13); poly("#ffc23c", 6, -8, -46 + f, 0, 6, 8); }
+  g.rotate(time * 5); for (const [c, r] of [["#7a2f1d", 19], [s.mine ? "#ffffff" : "#ffe27a", 14]]) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, q = i % 2 ? r * 0.5 : r; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.fill(); }
+  g.restore();
+}
 function drawFlask(s) {
   g.save(); g.translate(s.x, s.y); g.rotate(s.mine ? Math.atan2(s.vy, s.vx) + 1.57 : time * 9);
   g.fillStyle = "#24152b"; g.beginPath(); g.arc(0, 4, 14, 0, 7); g.fill(); g.fillRect(-6, -18, 12, 14);
@@ -2703,6 +2883,7 @@ function draw() {
   const left = Math.round(cam), scenery = () => { g.drawImage(MAP.skyline, 0, 0); g.drawImage(backdrop, left, 0, VW, H, 0, 0, VW, H); };
   scenery();
   if (shake > 0) { g.translate(rand(-shake, shake), rand(-shake, shake)); scenery(); }
+  weatherBack();
   g.translate(-left, 0);
 
   for (const s of spawns) if (s.t < s.warn) {
@@ -2768,6 +2949,8 @@ function draw() {
   drawFx();
   for (const s of shots) {
     if (s.cloud) continue;
+    if (s.strike) { drawStrike(s); continue; }
+    if (s.meteor) { drawMeteor(s); continue; }
     if (s.flask) { drawFlask(s); continue; }
     if (s.puddle) { drawPuddle(s); continue; }
     if (s.hex) { drawHex(s); continue; }
@@ -2808,6 +2991,7 @@ function draw() {
 
   // Anzeige
   g.setTransform(1, 0, 0, 1, 0, 0);
+  weatherFront(); if (mode === "play") weatherLabel();
   if (mode !== "menu") drawMarkers();
   g.fillStyle = "#24152b"; g.textAlign = "center";
   updateHud(); // Herzen, Welle und Punkte stehen auf dem Handy als gut lesbare Leiste außerhalb der Zeichenfläche
@@ -3015,7 +3199,7 @@ function sendState() {
   lastSent = now();
   for (const o of [...enemies, ...shots]) o.id ??= ++ids;
   send({
-    k: "s", T: lastSent, mode, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots: shots.map(({ dmg, by, chill, cut, tick, bite, pierce, seek, blast, burn, fall, ...seen }) => seen), over: overlayText, picked: picks.map(Boolean), w: W,
+    k: "s", T: lastSent, mode, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots: shots.map(({ dmg, by, chill, cut, tick, bite, pierce, seek, blast, burn, fall, ...seen }) => seen), over: overlayText, picked: picks.map(Boolean), w: W, weather: weather && { id: weather.id, t: weather.t, dur: weather.dur, dir: weather.dir },
     players: players.map(q => q.gone ? {} : Object.fromEntries(Object.entries(slim(q)).filter(([k, v]) => v !== BLANK[k]))),
     enemies: enemies.map(e => Object.fromEntries(Object.entries(e).filter(([k, v]) => k === "type" || (TYPES[e.type][k] !== v && !INNER.includes(k) && !(k === "vx" && !e.boss) && !(k === "flash" && v <= 0))))),
     events: events.splice(0),
@@ -3059,6 +3243,7 @@ function showState() { // setzt das Bild aus den zwei Ständen rund um den gezei
   const width = clamp(b.w | 0, VW, VW + GROW * (MAX - 1));
   if (MAPS[b.map] && (MAPS[b.map] !== MAP || width !== W)) { setMap(MAPS[b.map], width); cam = clamp(cam, 0, W - VW); }
   ({ wave, score, banner, notice, noticeText, fade, powerup, hearts, spawns } = b);
+  weather = b.weather && Object.hasOwn(WEATHER, b.weather.id) ? b.weather : null; // alle haben dasselbe Wetter
   enemies = b.enemies.map(e => blend(e, a.enemies.find(o => o.id === e.id), k));
   shots = b.shots.map(s => blend(s, a.shots.find(o => o.id === s.id), k));
   players.forEach((q, i) => Object.assign(q, blend(b.players[i], a.players[i], k)));
