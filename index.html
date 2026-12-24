@@ -598,7 +598,7 @@ function reset() {
   const here = players.filter(q => !q.gone);
   here.forEach((q, i) => { q.x = W / 2 + (i - (here.length - 1) / 2) * 90; for (const s of q.scarf) s.x = q.x; });
   cam = camGoal();
-  weather = null; weatherWait = rand(5, 9);
+  weather = null; weatherMap = -1;
   wave = 0; score = 0; waveDelay = 0.8; banner = 0; shake = 0; hitstop = 0;
 }
 
@@ -1081,24 +1081,30 @@ const WEATHER = {
   fireflies: { name: "Glühwürmchen", text: "Ihr Licht heilt dich nach und nach" },
 };
 const CLIMATE = [["storm", "leaves", "gold"], ["blizzard", "hail", "aurora"], ["sand", "heat", "meteors"], ["monsoon", "fog", "fireflies"]]; // in der Reihenfolge von MAPS
-let weather = null, weatherWait = 8, weatherBag = [], weatherLast = "";
+const PER_MAP = 2; // so viele Wetter kommen, solange man auf einer Karte ist
+let weather = null, weatherWait = 0, weatherLeft = 0, weatherMap = -1, weatherLast = "";
+const weatherBags = {}; // je Karte die Wetter, die noch nicht dran waren
+const weatherList = map => CLIMATE[map];
 const weatherPower = () => weather ? clamp(Math.min(weather.t, weather.dur - weather.t) / 1.5, 0, 1) : 0; // zieht langsam auf und wieder ab
 const during = id => weather && weather.id === id ? weatherPower() : 0;
 const windPush = () => weather && WEATHER[weather.id].wind ? WEATHER[weather.id].wind * weather.dir * weatherPower() : 0;
-function startWeather(id) {
-  const map = MAPS.indexOf(MAP), list = CLIMATE[map];
-  weatherBag = weatherBag.filter(k => list.includes(k));
-  if (!weatherBag.length) weatherBag = [...list].sort(() => Math.random() - 0.5); // erst alle drei, dann neu gemischt
-  if (weatherBag.length > 1 && weatherBag[0] === weatherLast) weatherBag.push(weatherBag.shift()); // nie zweimal dasselbe hintereinander
-  if (id) weatherBag = weatherBag.filter(k => k !== id); else id = weatherBag.shift();
+function startWeather(id) { // ohne id kommt das nächste zufällige
+  const map = MAPS.indexOf(MAP);
+  if (!id) {
+    let bag = (weatherBags[map] || []).filter(k => weatherList(map).includes(k));
+    if (!bag.length) bag = [...weatherList(map)].sort(() => Math.random() - 0.5); // erst alle, dann neu gemischt
+    if (bag.length > 1 && bag[0] === weatherLast) bag.push(bag.shift()); // nie zweimal dasselbe hintereinander
+    id = bag.shift(); weatherBags[map] = bag;
+    if (!id) return;
+  }
   weather = { id, map, t: 0, dur: rand(14, 20), dir: Math.random() < 0.5 ? -1 : 1, hit: 1.8, heal: 0 }; weatherLast = id;
   sound(300, 520, 0.5, "sine", 0.05);
 }
 function updateWeather(dt) {
-  if (weather && weather.map !== MAPS.indexOf(MAP)) { weather = null; weatherWait = rand(4, 8); } // neue Karte, neues Wetter
-  if (!weather) { if ((weatherWait -= dt) <= 0) startWeather(); return; }
+  if (weatherMap !== MAPS.indexOf(MAP)) { weatherMap = MAPS.indexOf(MAP); weather = null; weatherLeft = PER_MAP; weatherWait = rand(8, 30); } // neue Karte, neues Wetter
+  if (!weather) { if (weatherLeft > 0 && (weatherWait -= dt) <= 0) { weatherLeft--; startWeather(); } return; }
   weather.t += dt;
-  if (weather.t >= weather.dur) { weather = null; weatherWait = rand(8, 16); return; }
+  if (weather.t >= weather.dur) { weather = null; weatherWait = rand(25, 60); return; }
   const w = WEATHER[weather.id], team = active();
   if (w.every && weather.t < weather.dur - 2 && team.length && (weather.hit -= dt) <= 0) { // Einschläge in der Nähe eines Spielers, immer mit Vorwarnung
     weather.hit = w.every * rand(0.75, 1.3) / (1 + 0.4 * (team.length - 1));
