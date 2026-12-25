@@ -234,13 +234,13 @@
     <dt>Links</dt><dd>Stick: laufen, nach unten durch Plattformen</dd>
     <dt>Pfeile hoch</dt><dd>Springen, in der Luft nochmal</dd>
     <dt>Schwert</dt><dd>Angriff, zielt selbst. Halten und ziehen zum Zielen</dd>
-    <dt>Doppelpfeil</dt><dd>Dash zum Stick (Volt: Teleport, Eisschwert: Eiszapfen)</dd>
+    <dt>Doppelpfeil</dt><dd>Dash zum Stick (Volt: Teleport, Eisstab: Eiszapfen)</dd>
   </dl>
   <dl class="keyboard">
     <dt id="helpMove"></dt><dd>Laufen, durch Plattform fallen</dd>
     <dt id="helpJump"></dt><dd>Springen, in der Luft nochmal</dd>
     <dt id="helpAttack"></dt><dd>Angriff zur Maus</dd>
-    <dt id="helpDash"></dt><dd>Dash zur Maus (Volt: Teleport, Eisschwert: Eiszapfen)</dd>
+    <dt id="helpDash"></dt><dd>Dash zur Maus (Volt: Teleport, Eisstab: Eiszapfen)</dd>
     <dt id="helpPause"></dt><dd>Pause / Ton</dd>
   </dl>
   <p id="turn" class="fingers">Quer gehalten ist das Bild größer.</p>
@@ -279,7 +279,7 @@ const CFG = {
   auraRadius: 200, auraTime: 10,                               // Mondaura: so lange muss man für eine Heilung darin bleiben (Luna selbst doppelt so lange)
   drainNeed: 15, drainPause: 10,                               // Lebensraub: Giftschaden für eine Heilung, Mindestpause
   chillTime: 2, chillSlow: 0.4,                                // Frostbiss
-  iceShotDamage: 3, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisschwerts, lädt so schnell wie der Dash
+  iceShotDamage: 3, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisstabs, lädt so schnell wie der Dash
   bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, witchHp: 450, // alle 10 Wellen ein Boss
   dragonHp: 590, krakenHp: 740, vampireHp: 900, titanHp: 1070, thorHp: 1250, emperorHp: 1440, // Wellen 50 bis 100
   musicVolume: 0.18, // Bossmusik, 0 bis 1
@@ -709,10 +709,10 @@ function buildLevels() {
 // hp: Lebenspunkte, pace: Lauftempo, dmg: Schaden ohne und mit eigenem Schwert, ram: Schaden beim Dash
 const HEROES = [
   { name: "Ignis", role: "Tank und Nahkampf", hp: 140, pace: 0.93, dmg: [2, 3], ram: 1, blade: "fire", color: "#ff7a2e", sword: "Flammenschwert", about: "Hält am meisten aus, Gegner greifen ihn zuerst an, sein Dash rammt sie.", text: "schlägt am härtesten zu." },
-  { name: "Frost", role: "Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisschwert", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
+  { name: "Frost", role: "Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisstab", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
   { name: "Volt", role: "Bewegung", hp: 100, pace: 1.15, dmg: [1, 2], ram: 0, blade: "storm", color: "#4fe3ff", sword: "Blitzklinge", about: "Schneller, sein Dash ist ein Teleport mit Blitz.", text: "der Blitz springt von Gegner zu Gegner weiter." },
   { name: "Viper", role: "Schwächen über Zeit", hp: 100, pace: 1, dmg: [1, 1], ram: 0, blade: "poison", color: "#7ddc3f", sword: "Giftklinge", about: "Treffer vergiften und machen Gegner langsamer.", text: "das Gift stapelt sich bis zu 4-mal." },
-  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondklinge", about: "Schießt Mondsplitter.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
+  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
 ];
 const trait = () => HEROES[p.kind];
 const heroIndex = v => Number.isInteger(v) && HEROES[v] ? v : 0;
@@ -749,7 +749,7 @@ function buildHeroes() { // Knöpfe mit Bild der Figur und ihrem Schwert
   HEROES.forEach((h, i) => {
     const b = document.createElement("button"), c = document.createElement("canvas"); c.width = 198; c.height = 180;
     const old = g; g = c.getContext("2d"); g.scale(2.1, 2.1);
-    as(Object.assign(newPlayer(0, 0), { kind: i, color: h.color }), () => { hero(32, 84, 1, false); g.translate(47, 60); g.rotate(-1.05); drawSword(h.blade, 38); part(INK, () => g.arc(0, 0, 4.5, 0, 7), 3.5); });
+    as(Object.assign(newPlayer(0, 0), { kind: i, color: h.color }), () => { hero(32, 84, 1, false); g.translate(47, 60); g.rotate(-1.05); drawSword(h.blade, 38); grip(); });
     g = old; b.append(c, h.name); b.addEventListener("click", () => selectHero(i)); $("heroes").append(b);
   });
   selectHero(myHero);
@@ -2363,7 +2363,7 @@ function updatePlayer(dt) {
   p.atkCd = Math.max(0, p.atkCd - dt * 0.6 * during("overdrive"));
 
   // Dash in Richtung des Sticks
-  if (p.blade === "ice" && p.dashBuffer > 0 && p.dashCd <= 0) { // Eisschwert: Eiszapfen statt Dash
+  if (p.blade === "ice" && p.dashBuffer > 0 && p.dashCd <= 0) { // Eisstab: Eiszapfen statt Dash
     const a = aimIcicle(), c = Math.cos(a), s = Math.sin(a);
     shots.push({ x: p.x + c * 30, y: cy + s * 20, vx: c * CFG.iceShotSpeed, vy: s * CFG.iceShotSpeed, r: owns(RUNE) ? 15 : 10, mine: true, life: 3, ice: true, rune: owns(RUNE), by: p.who, chill: owns(BITE) ? CFG.chillTime + owns(BITE) - 1 : 0, bite: owns(BITE), blast: 3 * Math.max(0, owns(RUNE) - 1), dmg: CFG.iceShotDamage + p.dashDamage });
     p.dashCd = p.dashCdMax; p.dashBuffer = 0; p.face = c >= 0 ? 1 : -1; p.spin = CFG.iceSpinTime;
@@ -2945,41 +2945,29 @@ function peep(x, y, r, color = "#fff6d8", look = 0.28) { // rundes Monsterauge
   dot(color, x, y, r, r * 1.12); dot(INK, x + r * look, y, r * 0.52, r * 0.66); dot("#ffffff", x + r * look - r * 0.16, y - r * 0.3, r * 0.2);
 }
 function rr(x, y, w, h) { g.beginPath(); g.roundRect(x, y, w, h, Math.min(5, Math.abs(w) / 2.2, Math.abs(h) / 2.2)); g.fill(); } // Rechteck mit weichen Ecken
-function hero(x, y, face, ghost) { // schwarzer Stickman, das Element sitzt auf dem Kopf
-  const kind = p.kind, moving = Math.abs(p.vx) > 30, dashing = p.dash > 0 && kind !== 2, walk = p.grounded && moving;
-  const sway = -Math.min(1, Math.abs(p.vx) / 420) * 7, bob = p.grounded ? (moving ? -Math.abs(Math.cos(p.run)) * 2.2 : Math.sin(time * 3.2 + p.who) * 0.8) : 0, sq = clamp(p.sq || 0, -0.12, 0.2);
+function hero(x, y, face, ghost) { // schlichter schwarzer Stickman, jeder Charakter hat genau ein eigenes Merkmal
+  const kind = p.kind, moving = Math.abs(p.vx) > 30, sw = p.grounded ? (moving ? Math.sin(p.run) * 13 : 4) : 9;
+  const sway = -Math.min(1, Math.abs(p.vx) / 420) * 7, sq = clamp(p.sq || 0, -0.12, 0.2);
   g.save(); plain = !!ghost; g.translate(x, y); g.scale(face * (1 + sq), 1 - sq);
-  if (dashing) { g.translate(0, -27); g.rotate(0.32); g.translate(0, 27); } else if (walk) g.rotate(0.06);
-  const ink = ghost ? p.color : INK, bone = (w, ...pts) => { g.strokeStyle = ink; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); for (let i = 0; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); };
-  g.translate(0, bob); headgear(kind, true, sway); g.translate(0, -bob);
-  // Beine mit Knien, beim Laufen hebt sich immer der vordere Fuß
-  for (const side of [-1, 1]) {
-    const s = walk ? Math.sin(p.run) * side : 0, up = walk ? Math.max(0, Math.cos(p.run) * side) * 6 : 0;
-    const [fx, fy] = dashing ? [side < 0 ? -17 : -8, side < 0 ? -7 : -3] : p.grounded ? [walk ? s * 13 : side * 5, -4 - up] : [side * 9, side < 0 ? -4 : -10];
-    bone(6.500, side * 3, -20 + bob, (side * 3 + fx) / 2 + (p.grounded && !walk ? 0.5 : 3), (fy - 20) / 2, fx, fy, fx + 3, fy);
-  }
-  g.translate(0, bob);
-  const swing = walk ? Math.sin(p.run) * 9 : 0; bone(5, -4, -33, -11, -26, -11 + swing, -19 - Math.abs(swing) * 0.2); // hinterer Arm
-  g.fillStyle = ink; g.beginPath(); g.roundRect(-8, -38, 17, 23, 7.500); g.fill();
-  if (p.atk <= 0 || trait().ranged) bone(5, 4, -32, 9, -25, 14, -23 - bob); // vorderer Arm hält die Waffe
-  dot(ink, 1, -45, 12.500);
-  if (!ghost) {
-    const shut = p.inv > CFG.invuln - 0.35 && p.inv <= CFG.invuln, blink = (time * 0.8 + p.who * 0.37) % 3.4 < 0.09;
-    if (shut || blink) box("#ffffff", 3, -46, 9, 1.8, 0.9);
-    else if (p.atk > 0) poly("#ffffff", 4, -49, 11, -47, 11, -44, 4, -44); // entschlossener Blick
-    else box("#ffffff", 3.500, -49.500, 8, 5.500, 2.500);
-  }
-  headgear(kind, false, sway);
+  if (p.dash > 0 && kind !== 2) { g.translate(0, -27); g.rotate(0.25); g.translate(0, 27); }
+  const ink = ghost ? p.color : INK;
+  gear(kind, true, sway);
+  g.strokeStyle = g.fillStyle = ink; g.lineWidth = 8; g.lineCap = g.lineJoin = "round";
+  g.beginPath(); g.moveTo(-3, -20); g.lineTo(-sw, -4); g.moveTo(3, -20); g.lineTo(sw, p.grounded ? -4 : -9); g.stroke();
+  if (kind === 2) { g.lineWidth = 6; g.beginPath(); g.moveTo(-6, -33); g.lineTo(-16, -22); g.stroke(); } // Volts hintere Hand
+  g.beginPath(); g.roundRect(-11, -39, 22, 24, 8); g.fill();
+  g.beginPath(); g.arc(1, -45, 12, 0, 7); g.fill();
+  if (!ghost) box("#ffffff", 4, -49, 7, 5, 1);
+  gear(kind, false, sway);
   plain = false; g.restore();
 }
 const box = (color, x, y, w, h, r) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 function star(color, x, y, r, turn = 0) { g.fillStyle = color; g.beginPath(); for (let i = 0; i < 10; i++) { const a = turn - Math.PI / 2 + i * Math.PI / 5, q = r * (i % 2 ? 0.52 : 1); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); }
 function halo(rgb, x, y, size) { if (plain) return; const old = g.globalAlpha; puff(rgb, x, y, size, size, 0.55 * old); g.globalAlpha = old; } // weiches Leuchten
-function headgear(kind, back, sway) { // Haare aus dem Element des Charakters; back: was hinter dem Kopf liegt
-  const look = SPARKS[HEROES[kind].blade], t = time, tuft = (color, x, y, w, h, lean) => spike(color, x, y, w, h, lean + sway * h / 26, 0.01);
-  const rise = (n, speed, fn) => { if (!plain) for (let i = 0; i < n; i++) fn((t * speed + i / n) % 1, i); }; // kleine Teilchen, die sich immer wiederholen
+function gear(kind, back, sway) { // Merkmal des Charakters; back: was hinter dem Körper liegt. Frost und Luna haben ihren Zauberstab
+  const t = time;
   if (kind === 0) { // brennendes Haar
-    const lick = (i, k) => Math.sin(t * 13 + i * 2.1) * 4 * k + Math.sin(t * 23 + i) * 2 * k;
+    const tuft = (color, x, y, w, h, lean) => spike(color, x, y, w, h, lean + sway * h / 26, 0.01), lick = (i, k) => Math.sin(t * 13 + i * 2.1) * 4 * k + Math.sin(t * 23 + i) * 2 * k;
     if (back) {
       halo("255,120,30", sway * 0.5, -60, 84 + Math.sin(t * 9) * 5);
       for (const [x, w, h, l] of [[-9, 14, 21, -9], [10, 12, 20, 4], [-4, 17, 32, -4], [5, 16, 29, 2]]) tuft("#e8321a", x, -48, w, h + lick(x, 1), l + lick(x + 3, 0.5));
@@ -2988,53 +2976,58 @@ function headgear(kind, back, sway) { // Haare aus dem Element des Charakters; b
     }
     for (const [x, w, h, l] of [[-7, 9, 12, -4], [0, 10, 16, -1], [7, 8, 11, 2]]) tuft("#ff8a1f", x, -53, w, h + lick(x + 2, 0.6), l);
     for (const [x, w, h, l] of [[-5, 6, 8, -2], [1, 7, 11, 0], [7, 5, 6, 1]]) tuft("#ffe27a", x, -54, w, h + lick(x, 0.5), l);
-    rise(4, 1.1, (k, i) => dot(i % 2 ? "#ffb52e" : "#ff6a2a", (i * 7 % 17) - 8 + sway * k * 2 + Math.sin(k * 7 + i) * 3, -66 - k * 24, 2.2 * (1 - k)));
-  } else if (kind === 1) { // Haar aus Eiskristallen
-    const shard = (x, w, h, l, glint) => { const a = l + sway * 0.4; poly(plain ? p.color : "#2c4fc4", x - w / 2, -52, x + a - w * 0.42, -52 - h * 0.68, x + a, -52 - h, x + a + w * 0.42, -52 - h * 0.68, x + w / 2, -52); if (plain) return; poly("#8db4ff", x - w * 0.24, -53, x + a - w * 0.2, -52 - h * 0.66, x + a, -50 - h, x + a + w * 0.18, -52 - h * 0.66, x + w * 0.26, -53); if (glint) poly("#f0fcff", x - w * 0.16, -54, x + a - w * 0.14, -52 - h * 0.62, x + a, -51 - h, x + a * 0.8, -54); };
-    if (back) { halo("110,150,255", 0, -58, 80); shard(-11, 9, 15, -10); shard(12, 8, 14, 8); shard(-6, 10, 23, -6, true); shard(8, 9, 21, 4, true); return; }
-    shard(1, 11, 27, 0, true); shard(-6, 7, 10, -3, true); shard(7, 7, 10, 3, true);
-    rise(4, 0.5, (k, i) => { const old = g.globalAlpha; g.globalAlpha = old * 0.9 * Math.sin(k * Math.PI); dot("#ffffff", (i * 11 % 29) - 15 + Math.sin(k * 6 + i) * 4 + sway * k, -74 + k * 34, 1.7); g.globalAlpha = old; });
-  } else if (kind === 2) { // Haar aus zuckenden Blitzen
-    const j = i => Math.sin(Math.floor(t * 16) * 7.3 + i * 5.1) * 2.6, bolt = (color, x, w, h, l, i) => { const a = l + sway + j(i), c = plain ? p.color : color; poly(c, x - w / 2, -52, x + a * 0.35 - w * 0.55, -50 - h * 0.5, x + a * 0.35, -50 - h * 0.44, x + a, -50 - h - j(i + 2), x + a * 0.5 + w * 0.6, -50 - h * 0.42, x + a * 0.3 + w * 0.35, -50 - h * 0.46, x + w / 2, -52); };
-    if (back) {
-      halo("79,227,255", sway * 0.5, -58, 84);
-      [[-10, 9, 15, -17], [-6, 10, 24, -11], [1, 11, 29, -2], [9, 9, 22, 7]].forEach(([x, w, h, l], i) => { bolt("#0a7fb8", x, w + 4, h + 3, l, i); bolt("#4fe3ff", x, w, h, l, i); bolt("#eafdff", x, w * 0.4, h * 0.8, l * 0.8, i); }); return;
-    }
-    [[-6, 7, 11, -6], [1, 8, 14, -1], [7, 6, 10, 3]].forEach(([x, w, h, l], i) => { bolt("#4fe3ff", x, w, h, l, i + 5); bolt("#eafdff", x, w * 0.4, h * 0.75, l * 0.8, i + 5); });
-    if (!plain && Math.sin(t * 5.3 + p.who) > 0.2) { const a = Math.floor(t * 14) * 2.4, x0 = Math.cos(a) * 17, y0 = -52 + Math.sin(a) * 15; g.strokeStyle = "#eafdff"; g.lineWidth = 1.8; g.lineJoin = "round"; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 5 + j(1), y0 - 4); g.lineTo(x0 + 3, y0 - 8 + j(3)); g.lineTo(x0 + 10, y0 - 12); g.stroke(); } // Funke springt über
-  } else if (kind === 3) { // lebendige Schlange: liegt aufgerollt auf dem Kopf, schaut nach vorn und züngelt
-    g.save(); g.translate(0, -8.500); g.scale(0.86, 0.86);
-    const w = i => Math.sin(t * 3 + i) * 1.6, tube = (wide, path) => { for (const [color, grow] of plain ? [[p.color, 3]] : [["#2f7d2b", 3], ["#7ddc3f", 0]]) { g.strokeStyle = color; g.lineWidth = wide + grow; g.lineCap = g.lineJoin = "round"; g.beginPath(); path(); g.stroke(); } };
-    if (back) { // Schwanz hängt hinten herunter und pendelt
-      halo("125,220,63", 0, -62, 84);
-      tube(6, () => { g.moveTo(-8, -54); g.quadraticCurveTo(-19 + sway * 0.5, -53, -17 + sway, -42 + w(0)); }); tube(3.500, () => { g.moveTo(-17 + sway, -42 + w(0)); g.quadraticCurveTo(-16 + sway * 1.4, -34, -22 + sway * 1.6 + w(1), -30 + w(2)); });
-      g.restore(); return;
-    }
-    const hx = 9 + w(3) * 1.3 + sway * 0.3, hy = -80 + w(5), bite = p.atk > 0 ? 4 : 0;
-    tube(7.500, () => { g.moveTo(-9, -61); g.bezierCurveTo(-12 + sway * 0.4, -80, 5 + w(1) + sway * 0.6, -70, hx - 4 + bite, hy); }); // Hals im Bogen
-    for (const [y, r] of [[-61, 9], [-55, 12.500]]) tube(7, () => { g.moveTo(-r, y); g.quadraticCurveTo(0, y + 5, r + 1, y - 0.5); }); // zwei Windungen
-    if (!plain) { for (const [x, y] of [[-8, -53], [0, -51.500], [8, -53], [-4, -58.500], [4, -58.500]]) dot("#3f9a35", x, y, 2, 1.5); dot("#eaffc2", -8, -56.500, 2.6, 1, 0.3); }
-    g.save(); g.translate(hx + bite, hy); g.rotate(0.1 + w(4) * 0.05);
-    if (!plain && (bite || Math.sin(t * 4.2) > 0.1)) { const l = 8 + Math.sin(t * 34) * 2; g.strokeStyle = "#e8444e"; g.lineWidth = 1.8; g.lineCap = "round"; g.beginPath(); g.moveTo(9, 2); g.lineTo(9 + l, 3); g.lineTo(13 + l, 0); g.moveTo(9 + l, 3); g.lineTo(13 + l, 6); g.stroke(); } // gespaltene Zunge
-    const skull = (color, k) => { g.fillStyle = plain ? p.color : color; g.beginPath(); g.moveTo(-7 - k, 0); g.bezierCurveTo(-7 - k, -9 - k, 4, -7 - k, 11 + k, -1); g.bezierCurveTo(13 + k, 4 + k, 4, 6 + k, -1, 6 + k); g.quadraticCurveTo(-7 - k, 5 + k, -7 - k, 0); g.fill(); };
-    if (!plain && bite) { poly("#ffffff", 7, 4, 10, 3, 9, 9); }
-    skull("#2f7d2b", 1.6); skull("#7ddc3f", 0);
-    if (!plain) { dot("#eaffc2", 3, 3.500, 5, 1.5, -0.1); dot("#ffe27a", 2.500, -2.500, 2.8, 3); dot(INK, 3.200, -2.500, 0.9, 2.5); dot("#2f7d2b", 9.500, -0.500, 0.8); }
-    g.restore();
-    rise(1, 0.8, k => dot("#7ddc3f", hx + 9, hy + 7 + k * k * 22, 1.9 * (1 - k * 0.6), 2.8 * (1 - k * 0.6))); // Gift tropft vom Maul
-    g.restore();
-  } else { // wehendes Nachthimmel-Haar mit Sternen und Mondsichel
-    const w = i => Math.sin(t * 2.6 + i) * 2.6, flow = (color, grow, low) => part(color, () => { g.moveTo(8, -58 - grow); g.quadraticCurveTo(-14 - grow, -66 - grow, -17 - grow + sway * 0.6, -46); g.quadraticCurveTo(-18 - grow + sway * 1.4 + w(0), -32, -25 - grow + sway * 1.8 + w(1), low + grow); g.quadraticCurveTo(-13 + sway * 1.4 + w(2), low + 1 + grow, -11 + sway + w(2), low - 7 + grow); g.quadraticCurveTo(-9 + sway * 0.6, low - 1 + grow, -4, low - 6); g.quadraticCurveTo(-3, -40, 6, -48); }, 0.01);
-    if (back) {
-      halo("168,120,240", -4, -55, 86);
-      flow("#5b2fa0", 2, -17); if (plain) return; flow("#8a5fe0", -1, -20);
-      [[-15, -46], [-13, -34], [-19, -25], [-9, -28]].forEach(([x, y], i) => { const k = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.9); star("#fff3c4", x + sway * (1 + (y + 46) / 25), y + w(i) * 0.4, 1.2 + 2.2 * k, i); });
+    if (!plain) for (let i = 0; i < 4; i++) { const k = (t * 1.1 + i / 4) % 1; dot(i % 2 ? "#ffb52e" : "#ff6a2a", (i * 7 % 17) - 8 + sway * k * 2 + Math.sin(k * 7 + i) * 3, -66 - k * 24, 2.2 * (1 - k)); } // Funken
+  } else if (kind === 2) { // Blitze an der hinteren Hand, die vordere zeichnet grip
+    if (!back && !plain) { g.save(); g.translate(-17, -21); crackle(); g.restore(); }
+  } else if (kind === 3) { // lebendige Schlange um den Hals
+    const w = i => Math.sin(t * 3 + i) * 1.4, tube = (wide, path) => { for (const [color, grow] of plain ? [[p.color, 3]] : [["#2f7d2b", 3], ["#7ddc3f", 0]]) { g.strokeStyle = color; g.lineWidth = wide + grow; g.lineCap = g.lineJoin = "round"; g.beginPath(); path(); g.stroke(); } };
+    if (back) { // Hals steigt hinter der Schulter hoch
+      tube(6.500, () => { g.moveTo(-6, -31); g.bezierCurveTo(-20, -28, -24 + sway * 0.3, -40, -17 + w(3) + sway * 0.4, -51 + w(5)); });
       return;
     }
-    part("#5b2fa0", () => { g.moveTo(-13, -44); g.quadraticCurveTo(-16, -61, 1, -60.500); g.quadraticCurveTo(15, -60, 14, -48); g.quadraticCurveTo(9, -55, 3, -54); g.quadraticCurveTo(-7, -53, -13, -44); }, 0.01); if (plain) return;
-    part("#a878f0", () => { g.moveTo(-10, -52); g.quadraticCurveTo(-7, -59, 1, -58.500); g.quadraticCurveTo(9, -58, 11, -54); g.quadraticCurveTo(2, -57, -10, -52); }, 0.01);
-    g.save(); g.translate(1, -72 + Math.sin(t * 2.4) * 1.5); g.rotate(-0.5 + Math.sin(t * 1.6) * 0.08); halo("255,226,122", 0, 0, 44 + Math.sin(t * 4) * 3); g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(0, 0, 8.500, 0.75, 5.53); g.quadraticCurveTo(-3.500, 0, 6.200, 5.800); g.fill(); g.restore(); // schwebende Mondsichel
+    const bite = p.atk > 0, hx = -19 + w(3) + sway * 0.4, hy = -53 + w(5); // Kopf hinten, damit die Waffe ihn nicht verdeckt
+    tube(6, () => { g.moveTo(-10, -36); g.quadraticCurveTo(1, -30, 12, -35); }); // obere Windung
+    tube(6.500, () => { g.moveTo(-12, -32); g.quadraticCurveTo(1, -23, 12, -30); }); tube(4, () => { g.moveTo(3, -27); g.quadraticCurveTo(5 + w(0), -21, 2 + w(1), -15 + w(2) * 0.6); }); // untere Windung und Schwanzspitze
+    if (!plain) for (const [x, y] of [[-6, -28], [1, -26], [8, -27.500], [-3, -33.500], [5, -33.500]]) dot("#3f9a35", x, y, 1.7, 1.3);
+    g.save(); g.translate(hx, hy); g.rotate(w(4) * 0.06); g.scale(-0.8, 0.8);
+    if (!plain && (bite || Math.sin(t * 4.2) > 0.1)) { const l = 8 + Math.sin(t * 34) * 2; g.strokeStyle = "#e8444e"; g.lineWidth = 2; g.lineCap = "round"; g.beginPath(); g.moveTo(9, 2); g.lineTo(9 + l, 3); g.lineTo(13 + l, 0); g.moveTo(9 + l, 3); g.lineTo(13 + l, 6); g.stroke(); } // gespaltene Zunge
+    const skull = (color, k) => { g.fillStyle = plain ? p.color : color; g.beginPath(); g.moveTo(-7 - k, 0); g.bezierCurveTo(-7 - k, -9 - k, 4, -7 - k, 11 + k, -1); g.bezierCurveTo(13 + k, 4 + k, 4, 6 + k, -1, 6 + k); g.quadraticCurveTo(-7 - k, 5 + k, -7 - k, 0); g.fill(); };
+    if (!plain && bite) poly("#ffffff", 7, 4, 10, 3, 9, 9);
+    skull("#2f7d2b", 1.9); skull("#7ddc3f", 0);
+    if (!plain) { dot("#eaffc2", 3, 3.500, 5, 1.5, -0.1); dot("#ffe27a", 2.500, -2.500, 2.8, 3); dot(INK, 3.200, -2.500, 0.9, 2.5); }
+    g.restore();
   }
+}
+function crackle() { // zuckende Blitze um eine Hand im Ursprung
+  const beat = Math.floor(time * 15); halo("79,227,255", 0, 0, 36);
+  g.save(); g.lineCap = g.lineJoin = "round";
+  for (const [color, wide] of [["#0a7fb8", 3.400], ["#d8fbff", 1.500]]) {
+    g.strokeStyle = color; g.lineWidth = wide; g.beginPath();
+    for (let i = 0; i < 5; i++) { const a = i * 1.257 + Math.sin(beat * 3.7 + i * 2.3) * 0.6, l = 9.500 + Math.sin(beat * 5.1 + i * 4) * 3, at = (r, d) => [Math.cos(a + d) * r, Math.sin(a + d) * r]; g.moveTo(...at(3, 0)); g.lineTo(...at(l * 0.55, 0.45)); g.lineTo(...at(l * 0.62, -0.35)); g.lineTo(...at(l, 0.1)); }
+    g.stroke();
+  }
+  dot("#eafdff", 0, 0, 2.6); g.restore();
+}
+function grip() { part(INK, () => g.arc(0, 0, 4.5, 0, 7), 3.5); if (p.kind === 2) crackle(); } // Hand an der Waffe
+// Zauberstäbe: Hand im Ursprung, Spitze zeigt nach rechts. big: die starke Fassung ab dem eigenen Schwert
+function staffPole(len, wood, light, ring) { part(wood, () => g.roundRect(-16, -2.500, len + 2, 5, 2.500), 3); box(light, -12, -1.600, len - 8, 1.400, 0.7); part(ring, () => g.roundRect(len - 20, -4, 5, 8, 2), 2.500); }
+function iceStaff(len, big = true) {
+  const k = big ? 1 : 0.7; staffPole(len, "#4a6fb8", "#a9c8ff", big ? "#ffd36b" : "#dfeaff");
+  g.save(); g.translate(len - 15, 0); g.scale(k, k); halo("120,200,255", 12, 0, 66 + Math.sin(time * 5) * 5);
+  if (big) for (const s of [-1, 1]) { poly(INK, -2, s * 1, 1, s * 15, 15, s * 18, 7, s * 7); poly("#5b8dff", 0, s * 3, 3, s * 13, 11, s * 15.500, 5, s * 6); }
+  poly(INK, -4, 0, 6, -11.500, 17, -10, 32, 0, 17, 10, 6, 11.500); poly("#4f9fe0", -1, 0, 7, -8.500, 16, -7.500, 28, 0, 16, 7.500, 7, 8.500);
+  poly("#a9e6fb", -1, 0, 7, -8.500, 16, -7.500, 28, 0); poly("#f0fcff", 5, -1.500, 9, -6.500, 15, -5.500, 19, -1.500);
+  g.restore();
+  for (let i = 0; i < (big ? 3 : 1); i++) { const a = time * 2.2 + i * 2.1; dot("#f0fcff", len - 4 + Math.cos(a) * 21 * k, Math.sin(a) * 19 * k, 1.8); } // Eisflocken
+}
+function moonStaff(len, big = true) {
+  const k = big ? 1 : 0.7; staffPole(len, "#5b2fa0", "#b58cf5", big ? "#ffd36b" : "#e3d2ff");
+  g.save(); g.translate(len - 2, 0); g.scale(k, k); halo("255,226,122", 0, 0, 70 + Math.sin(time * 4) * 5);
+  g.rotate(0.95); part("#ffe27a", () => { g.arc(0, 0, 15, 0.6, 5.683); g.arc(6, 0, 10.6, -0.926, 0.926, true); }, 3.500); // Mondsichel, offen zur Seite
+  g.strokeStyle = "#fff8d8"; g.lineWidth = 2; g.lineCap = "round"; g.beginPath(); g.arc(0, 0, 11.800, 2.6, 3.9); g.stroke();
+  star("#c79bff", 5, 0, 5 + Math.sin(time * 5) * 0.8, time);
+  g.restore();
+  for (let i = 0; i < (big ? 3 : 1); i++) { const a = -time * 1.8 + i * 2.1; star("#fff3c4", len - 2 + Math.cos(a) * 23 * k, Math.sin(a) * 21 * k, 2.6, a); }
 }
 function drawRush() { // Schweif beim Dash in den Farben der Figur
   const look = SPARKS[trait().blade], flick = Math.sin(time * 55) * 6; g.save(); g.translate(p.x, p.y - 27); g.rotate(Math.atan2(p.vy, p.vx));
@@ -3043,7 +3036,7 @@ function drawRush() { // Schweif beim Dash in den Farben der Figur
 }
 function drawStarter(len = 40) { // Waffe vor dem eigenen Schwert: Holzschwert, bei Fernkämpfern ein Zauberstab
   const look = SPARKS[trait().blade];
-  if (trait().ranged) { const l = Math.min(len, 38); part("#8a5a38", () => g.roundRect(-9, -2.200, l - 4, 4.400, 2.200), 3.500); dot(look[1] + "55", l, 0, 10 + Math.sin(time * 6)); part(look[1], () => g.arc(l, 0, 5.500, 0, 7), 3.500); dot("#ffffff", l + 1, -2, 1.8); return; }
+  if (trait().ranged) return (p.kind === 1 ? iceStaff : moonStaff)(Math.min(len, 42), false);
   part("#c98d55", () => { g.moveTo(5, -4); g.lineTo(len - 6, -4.500); g.quadraticCurveTo(len + 3, 0, len - 6, 4.500); g.lineTo(5, 4); }, 3.500); box("#eabd86", 8, -2.600, len - 18, 2.200, 1.1);
   part(look[1], () => g.roundRect(3, -8, 5, 16, 2.500), 3); part("#6e4429", () => g.roundRect(-8, -2.600, 11, 5.200, 2.500), 3);
 }
@@ -3952,14 +3945,6 @@ function flameSword(len) {
   g.fillStyle = "#fff6cf"; g.beginPath(); g.moveTo(6, -4); g.lineTo(len - 10, -3.500); g.quadraticCurveTo(len + 2, 0, len - 10, 3.500); g.lineTo(6, 4); g.fill();
   hilt("#ff8a1f");
 }
-// Eisschwert: gezackte Kristallklinge, gleiche Ausrichtung wie das Flammenschwert
-function iceSword(len) {
-  const w = len * 0.11 + 3;
-  poly("#1f5f8f", 4, -w, len * 0.3, -w * 0.9, len * 0.38, -w * 1.9, len * 0.5, -w * 0.9, len * 0.66, -w * 1.5, len * 0.76, -w * 0.7, len + 8, 0, len * 0.72, w, len * 0.55, w * 1.6, len * 0.45, w, 4, w);
-  poly("#7fd0ee", 6, -w * 0.55, len * 0.72, -w * 0.5, len, 0, len * 0.7, w * 0.6, 6, w * 0.6);
-  poly("#f0fcff", 6, -w * 0.55, len * 0.72, -w * 0.5, len, 0, 6, 0);
-  hilt("#7fb8ff");
-}
 function hilt(color) { // Griff mit runder Parierstange und Edelstein
   part("#5a3550", () => g.roundRect(-9, -3, 14, 6, 3), 3); part("#ffd36b", () => g.roundRect(3, -10, 6, 20, 3), 3); dot(color, 6, 0, 2.6); dot("#ffffff", 6.500, -0.900, 0.8);
 }
@@ -3976,13 +3961,7 @@ function poisonSword(len) { // geschwungene Klinge, von der Gift tropft
   g.fillStyle = "#7ddc3f"; for (let i = 0; i < 3; i++) { const t = (time * 1.4 + i / 3) % 1; g.beginPath(); g.arc(len * (0.35 + i * 0.22), 6 + t * 16, 3.5 * (1 - t), 0, 7); g.fill(); }
   hilt("#7ddc3f");
 }
-function moonSword(len) { // breite Klinge mit Mondsichel in der Mitte
-  poly("#5b2fa0", 4, -5, len * 0.35, -9, len * 0.72, -13, len + 8, 0, len * 0.72, 13, len * 0.35, 9, 4, 5);
-  poly("#a878f0", 6, -3, len * 0.36, -6, len * 0.71, -9, len, 0, len * 0.71, 9, len * 0.36, 6, 6, 3); poly("#f3e8ff", 6, -3, len * 0.36, -6, len * 0.71, -9, len, 0, 6, 0);
-  g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(len * 0.6, 0, 7, 0.9, 5.4); g.arc(len * 0.6 + 4, 0, 5.5, 5, 1.3, true); g.fill();
-  hilt("#a878f0");
-}
-const drawSword = (kind, len) => ({ ice: iceSword, storm: stormSword, poison: poisonSword, moon: moonSword }[kind] || flameSword)(len);
+const drawSword = (kind, len) => ({ ice: iceStaff, storm: stormSword, poison: poisonSword, moon: moonStaff }[kind] || flameSword)(len);
 const TRAILS = {
   fire: [["#e8321a", 1.04, 0.5], ["#ff8a1f", 0.95, 0.6], ["#ffe27a", 0.84, 0.7]],
   ice: [["#2f7fb5", 1.04, 0.5], ["#7fd0ee", 0.96, 0.6], ["#f0fcff", 0.86, 0.7]],
@@ -4010,7 +3989,7 @@ function drawFlameSlash() {
     g.fill();
   }
   g.globalAlpha = 1; g.rotate(tip); g.translate(20, 0); limb(INK, -18, 0, 0, 0, 2); if (p.blade) drawSword(p.blade, R - 28); else drawStarter(R - 34);
-  part(INK, () => g.arc(0, 0, 4.5, 0, 7), 3.5);
+  grip();
   g.restore();
 }
 function drawSlash() {
@@ -4040,7 +4019,7 @@ function drawGuard() { // Schild und wie weit die nächste Heilung der Mondaura 
 }
 function drawFallen() { // das Schwert im Boden und ein kleiner Geist markieren, wo jemand gefallen ist
   const y = p.y - 62 + Math.sin(time * 2.6) * 5;
-  shade(p.x, p.y, 20); g.save(); g.translate(p.x, p.y - 44); g.rotate(Math.PI / 2); if (p.blade) drawSword(p.blade, 44); else drawStarter(); g.restore();
+  shade(p.x, p.y, 20); g.save(); if (trait().ranged) { g.translate(p.x - 14, p.y - 10); g.rotate(-0.4); } else { g.translate(p.x, p.y - 44); g.rotate(Math.PI / 2); } if (p.blade) drawSword(p.blade, 44); else drawStarter(); g.restore();
   g.globalAlpha = 0.85; part(p.color, () => { g.moveTo(p.x - 11, y + 13); g.lineTo(p.x - 11, y); g.arc(p.x, y, 11, Math.PI, 0); g.lineTo(p.x + 11, y + 13); g.quadraticCurveTo(p.x + 7, y + 7, p.x + 4, y + 12); g.quadraticCurveTo(p.x, y + 17, p.x - 4, y + 12); g.quadraticCurveTo(p.x - 7, y + 7, p.x - 11, y + 13); }, 4); g.globalAlpha = 1;
   dot("#24152b", p.x - 4, y, 2, 3); dot("#24152b", p.x + 4, y, 2, 3);
 }
@@ -4145,7 +4124,7 @@ function draw() {
         }
         g.globalAlpha = 1;
       }
-      g.rotate(angle); if (p.blade) drawSword(p.blade, len); else drawStarter(); part(INK, () => g.arc(0, 0, 4.5, 0, 7), 3.5); g.restore();
+      g.rotate(angle); if (p.blade) drawSword(p.blade, len); else drawStarter(); grip(); g.restore();
     }
     g.globalAlpha = 1;
     if (p.atk > 0) drawSlash();
