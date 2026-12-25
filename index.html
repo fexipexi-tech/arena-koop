@@ -712,7 +712,7 @@ const HEROES = [
   { name: "Frost", role: "Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisstab", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
   { name: "Volt", role: "Bewegung", hp: 100, pace: 1.15, dmg: [1, 2], ram: 0, blade: "storm", color: "#4fe3ff", sword: "Blitzklinge", about: "Schneller, sein Dash ist ein Teleport mit Blitz.", text: "der Blitz springt von Gegner zu Gegner weiter." },
   { name: "Viper", role: "Schwächen über Zeit", hp: 100, pace: 1, dmg: [1, 1], ram: 0, blade: "poison", color: "#7ddc3f", sword: "Giftklinge", about: "Treffer vergiften und machen Gegner langsamer.", text: "das Gift stapelt sich bis zu 4-mal." },
-  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
+  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter und bekommt bei jedem Wetter einen eigenen Buff.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
 ];
 const trait = () => HEROES[p.kind];
 const heroIndex = v => Number.isInteger(v) && HEROES[v] ? v : 0;
@@ -1311,6 +1311,7 @@ function healOne(color, amount = CFG.heal) { // HP für p
 function updateSupport(dt) {
   const team = active(), healers = team.filter(q => q.items[AURA.name]);
   for (const q of team) as(q, () => {
+    updateMoonSky(dt);
     if (owns(HEAT) && !p.guard && (p.guardT += dt) >= recharge(owns(HEAT))) { p.guardT = 0; giveGuard(p, HEAT.colors[1]); }
     if (owns(WARD) && (p.wardT += dt) >= recharge(owns(WARD))) {
       p.wardT = 0; for (const o of team) if (Math.hypot(o.x - p.x, o.y - p.y) < 280) giveGuard(o, WARD.colors[1], owns(WARD));
@@ -1421,6 +1422,53 @@ function updateWeather(dt) {
   }
   if (weather.id === "fireflies" && (weather.heal += dt) >= 6) { weather.heal = 0; for (const q of team) if (q.hp < q.maxHp) as(q, () => healOne("#e9ff8a", 5)); }
   if (weather.id === "rainbow" && (weather.heal += dt) >= 6) { weather.heal = 0; for (const q of team) giveGuard(q, "#ffe27a"); }
+}
+// Luna zieht aus jedem Wetter einen eigenen Buff. rate: schießt schneller, dmg: mehr Schaden, more: zwei Splitter mehr je Schuss,
+// pierce: durch so viele Gegner mehr, seek: lenkt zum Gegner, fast: Schüsse fliegen schneller und weiter, cold: bremst Gegner,
+// guard: alle 6 Sekunden ein Schild für so viele Treffer, steady: kein Wind und kein Rutschen, dash: Dash lädt schneller, speed: läuft schneller, jump: Sprünge mehr
+const MOON_SKY = {
+  storm:     { text: "schießt viel schneller", rate: 0.7 },
+  leaves:    { text: "der Wind schiebt nicht, Schüsse fliegen weiter", steady: 1, fast: 1 },
+  gold:      { text: "Schüsse machen 1 Schaden mehr", dmg: 1 },
+  blizzard:  { text: "der Wind schiebt nicht, Schüsse bremsen Gegner", steady: 1, cold: 1 },
+  hail:      { text: "alle 6 Sekunden ein Schild", guard: 1 },
+  aurora:    { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
+  sand:      { text: "der Wind schiebt nicht, Schüsse gehen durch 1 Gegner", steady: 1, pierce: 1 },
+  heat:      { text: "schießt viel schneller", rate: 0.7 },
+  meteors:   { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
+  monsoon:   { text: "rutscht nicht und schießt schneller", steady: 1, rate: 0.5 },
+  fog:       { text: "Schüsse finden Gegner von allein", seek: 1 },
+  fireflies: { text: "Schüsse finden Gegner und fliegen weiter", seek: 1, fast: 1 },
+  ash:       { text: "der Wind schiebt nicht, 1 Schaden mehr", steady: 1, dmg: 1 },
+  lavarain:  { text: "alle 6 Sekunden ein Schild", guard: 1 },
+  updraft:   { text: "ein Sprung mehr, Schüsse fliegen weiter", jump: 1, fast: 1 },
+  current:   { text: "die Strömung schiebt nicht, Dash lädt schneller", steady: 1, dash: 1 },
+  ink:       { text: "Schüsse finden Gegner von allein", seek: 1 },
+  bubbles:   { text: "alle 6 Sekunden ein Schild aus Luft", guard: 1 },
+  ghostfog:  { text: "Schüsse gehen durch 2 Gegner", pierce: 2 },
+  bloodmoon: { text: "Mondkraft: 1 Schaden mehr und schnellere Schüsse", dmg: 1, rate: 0.5 },
+  witching:  { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
+  steam:     { text: "alle 6 Sekunden ein Schild", guard: 1 },
+  oil:       { text: "rutscht nicht, Schüsse gehen durch 1 Gegner", steady: 1, pierce: 1 },
+  overdrive: { text: "Dash lädt schneller, läuft schneller", dash: 1, speed: 0.25 },
+  thunder:   { text: "schießt viel schneller", rate: 0.7 },
+  jet:       { text: "der Wind schiebt nicht, läuft schneller", steady: 1, speed: 0.25 },
+  rainbow:   { text: "der Schild hält 2 Treffer", guard: 2 },
+  stars:     { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
+  eclipse:   { text: "Mondkraft: 1 Schaden mehr, Schüsse finden Gegner", dmg: 1, seek: 1 },
+  gravity:   { text: "Schüsse fliegen weiter und durch 2 Gegner", fast: 1, pierce: 2 },
+};
+const moonUp = () => p.kind === 4 && weatherPower() > 0.3; // bekommt p gerade einen Wetter-Buff?
+const moonSky = key => moonUp() ? MOON_SKY[weather.id][key] || 0 : 0;
+function updateMoonSky(dt) { // Schild nach Uhr und ein Ring, wenn der Buff beginnt
+  if (!moonUp()) { p.skyT = 4; p.skyOn = false; return; }
+  if (!p.skyOn) { p.skyOn = true; ring(p.x, p.y - 27, 90, "#ffe27a", 0.6, 1, 9); burst(p.x, p.y - 27, "#c79bff", 18, 300); sound(700, 1400, 0.3, "sine", 0.05); }
+  const hits = moonSky("guard"); if (hits && (p.guard || 0) < hits && (p.skyT += dt) >= 6) { p.skyT = 0; giveGuard(p, "#ffe27a", hits); }
+}
+function drawMoonSky() { // Mondlicht und kreisende Sterne, solange der Buff läuft
+  if (!moonUp()) return;
+  halo("199,155,255", p.x, p.y - 30, 118 + Math.sin(time * 4) * 6);
+  for (let i = 0; i < 4; i++) { const a = time * 2 + i * Math.PI / 2; star(i % 2 ? "#ffe27a" : "#e3d2ff", p.x + Math.cos(a) * 34, p.y - 30 + Math.sin(a) * 34, 4.5, a); }
 }
 const STRIKE_WAIT = 1;
 let airNoise = null;
@@ -2340,12 +2388,12 @@ function chain(e) {
 }
 // Fernkampf von Frost und Luna
 function shoot() {
-  const luna = p.kind === 4, a = p.atkAng, cx = p.x, cy = p.y - 27, dmg = trait().dmg[p.blade ? 1 : 0];
-  const extra = owns(luna ? STARS : VOLLEY), n = Math.min(7, 1 + 2 * extra), v = luna ? CFG.boltSpeed : CFG.shardSpeed;
-  const base = { mine: true, by: p.who, chill: owns(BITE) ? CFG.chillTime + owns(BITE) - 1 : 0, bite: owns(BITE) };
+  const luna = p.kind === 4, a = p.atkAng, cx = p.x, cy = p.y - 27, dmg = trait().dmg[p.blade ? 1 : 0] + moonSky("dmg");
+  const extra = owns(luna ? STARS : VOLLEY), n = Math.min(7, 1 + 2 * extra) + 2 * moonSky("more"), v = luna ? CFG.boltSpeed * (1 + 0.45 * moonSky("fast")) : CFG.shardSpeed;
+  const base = { mine: true, by: p.who, chill: owns(BITE) ? CFG.chillTime + owns(BITE) - 1 : moonSky("cold") * CFG.chillTime, bite: owns(BITE) || moonSky("cold") };
   for (let i = 0; i < n; i++) {
     const b = a + (i - (n - 1) / 2) * 0.13, c = Math.cos(b), s = Math.sin(b), big = !luna && p.fin && i === (n - 1) / 2; // jeder dritte Schuss von Frost ist ein großer Splitter
-    shots.push({ ...base, x: cx + c * 30, y: cy + s * 30, vx: c * v, vy: s * v, r: big ? 13 : 8, life: 0.9, small: !big, [luna ? "moon" : "ice"]: true, dmg: dmg + Math.max(0, extra - 3) + (big ? 1 : 0), cut: new Set(), pierce: luna ? 0 : Math.max(0, extra - 1) + (big ? 1 : 0), seek: luna ? 3.5 * Math.max(0, extra - 1) : 0 });
+    shots.push({ ...base, x: cx + c * 30, y: cy + s * 30, vx: c * v, vy: s * v, r: big ? 13 : 8, life: 0.9, small: !big, [luna ? "moon" : "ice"]: true, dmg: dmg + Math.max(0, extra - 3) + (big ? 1 : 0), cut: new Set(), pierce: luna ? moonSky("pierce") : Math.max(0, extra - 1) + (big ? 1 : 0), seek: luna ? 3.5 * Math.max(0, extra - 1) + 5 * moonSky("seek") : 0 });
   }
   const c = Math.cos(a), s = Math.sin(a);
   burst(cx + c * 32, cy + s * 32, SPARKS[luna ? "moon" : "ice"][1], 5, 170); ring(cx + c * 36, cy + s * 36, p.fin ? 34 : 18, SPARKS[luna ? "moon" : "ice"][2], 0.2, 1, p.fin ? 7 : 4);
@@ -2359,8 +2407,8 @@ function updatePlayer(dt) {
   for (const k of ["coyote", "buffer", "drop", "dashCd", "dashBuffer", "atk", "atkCd", "atkBuffer", "inv", "spin", "cut", "gift", "leech", "surge", "comboT"]) p[k] = Math.max(0, p[k] - dt);
   const move = p.in.move;
   const cy = p.y - p.h / 2;
-  p.dashCd = Math.max(0, p.dashCd - dt * during("gold"));
-  p.atkCd = Math.max(0, p.atkCd - dt * 0.6 * during("overdrive"));
+  p.dashCd = Math.max(0, p.dashCd - dt * (during("gold") + moonSky("dash")));
+  p.atkCd = Math.max(0, p.atkCd - dt * (0.6 * during("overdrive") + moonSky("rate")));
 
   // Dash in Richtung des Sticks
   if (p.blade === "ice" && p.dashBuffer > 0 && p.dashCd <= 0) { // Eisstab: Eiszapfen statt Dash
@@ -2390,8 +2438,8 @@ function updatePlayer(dt) {
     }
     if (p.dash <= 0) { p.vx *= 0.32; p.vy *= 0.25; }
   } else {
-    const a = p.grounded ? CFG.accel * (1 - 0.8 * during("monsoon")) : CFG.airAccel;
-    p.vx = approach(p.vx, move * p.speed * (1 + 0.25 * during("aurora")) + windPush() + pullOn(), a * dt);
+    const a = p.grounded ? CFG.accel * (1 - 0.8 * (during("monsoon") + during("oil")) * (1 - moonSky("steady"))) : CFG.airAccel;
+    p.vx = approach(p.vx, move * p.speed * (1 + 0.25 * during("aurora") + moonSky("speed")) + windPush() * (1 - moonSky("steady")) + pullOn(), a * dt);
     const lift = 1 + 0.18 * during("updraft") + 0.12 * during("gravity"); // Wetter, das höher springen und langsamer fallen lässt
     p.vy = Math.min(p.vy + CFG.gravity * (1 - 0.35 * during("gravity") - (p.vy > 0 ? 0.45 * during("bubbles") : 0)) * dt, CFG.maxFall);
     if (p.grounded && p.y < FLOOR && p.in.down) p.drop = 0.15;
@@ -2409,7 +2457,7 @@ function updatePlayer(dt) {
   const wasAir = !p.grounded, fall = p.vy;
   moveBody(p, dt);
   if (p.grounded) {
-    p.coyote = CFG.coyote; p.airJumps = p.maxAir;
+    p.coyote = CFG.coyote; p.airJumps = p.maxAir + moonSky("jump");
     if (wasAir && fall > 500) burst(p.x, p.y, MAP.dust, 7, 170);
   }
   itemTrails(dt);
@@ -3332,11 +3380,11 @@ function weatherLabel() { // Schild oben in der Mitte: was los ist und was es be
     Object.assign(labelSpot, { at: time, y: Math.max(56, (h.bottom - c.top) / css + 8), size: clamp(0.78 / css, 1, 2.3), most: h.height ? 1140 : 620 });
   }
   const { name, text } = WEATHER[weather.id], arrow = windPush() ? (weather.dir > 0 ? " →" : " ←") : "";
-  g.save(); g.font = "bold 16px 'Trebuchet MS', sans-serif"; const a = g.measureText(name + arrow).width; g.font = "15px 'Trebuchet MS', sans-serif"; const w = a + g.measureText(text).width + 44, s = Math.min(labelSpot.size, labelSpot.most / w);
+  g.save(); g.font = "bold 16px 'Trebuchet MS', sans-serif"; const a = g.measureText(name + arrow).width; g.font = "15px 'Trebuchet MS', sans-serif"; const buff = players[me]?.kind === 4 ? "Luna: " + MOON_SKY[weather.id].text : "", w = Math.max(a + g.measureText(text).width + 44, buff ? g.measureText(buff).width + 52 : 0), s = Math.min(labelSpot.size, labelSpot.most / w);
   if (labelSpot.y + 32 * s > 140 && (notice > 0 || powerup)) return g.restore(); // Platz für die große Einblendung
   g.globalAlpha = k; g.translate(VW / 2 - w * s / 2, labelSpot.y); g.scale(s, s);
-  g.fillStyle = "rgba(42,22,38,.78)"; g.beginPath(); g.roundRect(0, 0, w, 32, 9); g.fill(); g.fillStyle = "#ffc46b"; g.fillRect(9, 28, (w - 18) * (1 - weather.t / weather.dur), 2);
-  g.textAlign = "left"; g.font = "bold 16px 'Trebuchet MS', sans-serif"; g.fillText(name + arrow, 16, 21); g.fillStyle = "#fff1da"; g.font = "15px 'Trebuchet MS', sans-serif"; g.fillText(text, 28 + a, 21); g.restore();
+  const tall = buff ? 54 : 32; g.fillStyle = "rgba(42,22,38,.78)"; g.beginPath(); g.roundRect(0, 0, w, tall, 9); g.fill(); g.fillStyle = "#ffc46b"; g.fillRect(9, tall - 4, (w - 18) * (1 - weather.t / weather.dur), 2);
+  g.textAlign = "left"; g.font = "bold 16px 'Trebuchet MS', sans-serif"; g.fillText(name + arrow, 16, 21); g.fillStyle = "#fff1da"; g.font = "15px 'Trebuchet MS', sans-serif"; g.fillText(text, 28 + a, 21); if (buff) { star("#ffe27a", 23, 37, 6, time); g.fillStyle = "#e3c8ff"; g.fillText(buff, 36, 42); } g.restore();
 }
 function drawStrike(s) { // Blitzeinschlag mit Vorwarnung
   if (s.wait > 0) {
@@ -4128,7 +4176,7 @@ function draw() {
     if (p.hp <= 0) return drawFallen();
     if (p.inv > 0 && Math.sin(time * 45) > 0.2) g.globalAlpha = 0.35;
     shade(p.x, p.y, 19); if (p.dash > 0 && p.kind !== 2) drawRush();
-    hero(p.x, p.y, p.face, false);
+    drawMoonSky(); hero(p.x, p.y, p.face, false);
     const aims = p.atk > 0 && trait().ranged;
     if (p.atk <= 0 || aims) { // Waffe in der Hand
       g.save(); g.translate(p.x + p.face * 14, p.y - 23); g.scale(p.face, 1);
