@@ -3971,18 +3971,18 @@ const TRAILS = {
   moon: [["#5b2fa0", 1.04, 0.5], ["#a878f0", 0.96, 0.6], ["#f3e8ff", 0.85, 0.7]],
 };
 function drawPunch() { // Volt ohne Klinge: abwechselnd linke und rechte Blitzfaust, gerade nach vorn
-  const t = clamp(1 - p.atk / swingTime(), 0, 1), R = swingRange(), out = t < 0.35 ? 1 - (1 - t / 0.35) ** 3 : 1 - ((t - 0.35) / 0.65) ** 2 * 0.8, reach = 16 + (R * 0.62 - 16) * out;
+  const t = clamp(1 - p.atk / swingTime(), 0, 1), R = swingRange(), out = t < 0.35 ? 1 - (1 - t / 0.35) ** 3 : 1 - ((t - 0.35) / 0.65) ** 2 * 0.8, reach = 15 + 13 * out; // kurzer Arm, die Blitze füllen die Reichweite
   const beat = Math.floor(time * 30), fade = 1 - t ** 3, old = g.globalAlpha;
   g.save(); g.translate(p.x, p.y - 28); g.rotate(p.atkAng); g.translate(0, p.atkSide * 4); g.lineCap = g.lineJoin = "round";
   g.globalAlpha = old * fade;
   for (const [color, k, w] of [["#0a7fb8", 1, 1], ["#4fe3ff", 0.86, 0.72], ["#eafdff", 0.66, 0.4]]) { // Blitzkegel vor der Faust
     g.fillStyle = color; g.beginPath(); g.moveTo(reach - 12, -15 * w);
-    for (let i = 0; i <= 8; i++) { const a = (i / 8 - 0.5) * 1.5 * w, r = (R - reach) * out * k * (i % 2 ? 0.5 : 1 + 0.12 * Math.sin(beat * 2.7 + i * 3)); g.lineTo(reach + Math.cos(a) * r, Math.sin(a) * r * 1.5); }
+    for (let i = 0; i <= 8; i++) { const a = (i / 8 - 0.5) * 1.5 * w, r = (R - reach) * out * k * (i % 2 ? 0.5 : 1 + 0.12 * Math.sin(beat * 2.7 + i * 3)); g.lineTo(reach + Math.cos(a) * r, Math.sin(a) * r * 0.95); }
     g.lineTo(reach - 12, 15 * w); g.fill();
   }
   for (const [color, w] of [["#0a7fb8", 5], ["#c9f8ff", 2]]) { // Blitze laufen am Arm entlang
     g.strokeStyle = color; g.lineWidth = w; g.beginPath();
-    for (const side of [-1, 1]) for (let i = 0; i <= 5; i++) g[i ? "lineTo" : "moveTo"](8 + (reach - 8) * i / 5, side * (9 + 4 * Math.sin(beat * 3.1 + i * 2.4 + side)));
+    for (const side of [-1, 1]) for (let i = 0; i <= 5; i++) g[i ? "lineTo" : "moveTo"](8 + (reach - 8) * i / 5, side * (7 + 3 * Math.sin(beat * 3.1 + i * 2.4 + side)));
     g.stroke();
   }
   g.globalAlpha = old; limb(INK, 0, 0, reach, 0, 3); g.translate(reach, 0); part(INK, () => g.arc(0, 0, 6.5, 0, 7), 3.5); crackle();
