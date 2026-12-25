@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Hundertsturm zusammen</title>
+<title>Dashkins zusammen</title>
 <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha256-rV2IcNHjiZFPnLqNNb4xPEMnxp7goiHkgum/diETb+U=" crossorigin="anonymous"></script>
 <style>
   * { box-sizing: border-box; margin: 0; }
@@ -218,7 +218,7 @@
   <button id="stop" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 </div>
 <div id="overlay">
-  <h1 id="title">Hundertsturm</h1>
+  <h1 id="title">Dashkins</h1>
   <p id="info">Überlebe so viele Wellen, wie du kannst.</p>
   <div id="invite" hidden>
     <input id="link" readonly aria-label="Einladungslink">
@@ -4154,13 +4154,13 @@ const crew = () => present() < MAX ? `${present()} von ${MAX} Spielern sind da. 
 function showInvite() {
   $("invite").hidden = !(role === "host" && present() < MAX);
   if (role === "host" && mode === "menu") {
-    if (linked) lobby("Hundertsturm", crew(), "Kampf starten");
-    else lobby("Hundertsturm", "Schick diesen Link an bis zu 4 Freunde. Lass diese Seite dabei offen.", "Schon mal allein anfangen");
+    if (linked) lobby("Dashkins", crew(), "Kampf starten");
+    else lobby("Dashkins", "Schick diesen Link an bis zu 4 Freunde. Lass diese Seite dabei offen.", "Schon mal allein anfangen");
   }
 }
 function firstScreen() {
   if (invited()) lobby("Einladung", "Du wurdest zum gemeinsamen Kampf eingeladen.", "Mitspielen");
-  else lobby("Hundertsturm", "Kämpft zu fünft gegen alle Wellen und Bosse. Zu zweit geht auch.", "Einladungslink erstellen");
+  else lobby("Dashkins", "Kämpft zu fünft gegen alle Wellen und Bosse. Zu zweit geht auch.", "Einladungslink erstellen");
   $("invite").hidden = true;
 }
 function askStart() { if (role === "guest") send({ k: "go" }); else if (role === "host") start(); }
@@ -4178,7 +4178,7 @@ $("copy").addEventListener("click", async () => {
   setTimeout(() => $("copy").textContent = "Link kopieren", 2000);
 });
 $("share").hidden = !navigator.share;
-$("share").addEventListener("click", () => navigator.share({ title: "Hundertsturm", text: "Kämpf mit mir in Hundertsturm!", url: $("link").value }).catch(() => {}));
+$("share").addEventListener("click", () => navigator.share({ title: "Dashkins", text: "Kämpf mit mir in Dashkins!", url: $("link").value }).catch(() => {}));
 addEventListener("hashchange", () => { if (!role) firstScreen(); });
 
 // ----- Verbinden -----
@@ -4197,9 +4197,9 @@ function ready() {
   return false;
 }
 function host() {
-  if (location.protocol === "file:") return lobby("Hundertsturm", "Der Link funktioniert erst, wenn die Seite im Internet steht.", "Einladungslink erstellen");
+  if (location.protocol === "file:") return lobby("Dashkins", "Der Link funktioniert erst, wenn die Seite im Internet steht.", "Einladungslink erstellen");
   if (!ready()) return;
-  lobby("Hundertsturm", "Einladung wird erstellt …", "Bitte warten", true);
+  lobby("Dashkins", "Einladung wird erstellt …", "Bitte warten", true);
   const code = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => "abcdefghijkmnpqrstuvwxyz23456789"[n % 32]).join("");
   const mine = peer = new Peer(PREFIX + code);
   mine.on("open", () => {
@@ -4367,7 +4367,7 @@ function frame(t) {
 }
 reset(); buildHeroes(); buildLevels(); buildOptions(); firstScreen();
 if (location.hash === "#neu") { // kommt vom Knopf "Zu zweit spielen": Einladung sofort erstellen
-  lobby("Hundertsturm", "Einladung wird erstellt ...", "Bitte warten", true);
+  lobby("Dashkins", "Einladung wird erstellt ...", "Bitte warten", true);
   const since = now(), wait = setInterval(() => { if (typeof Peer !== "undefined" || now() - since > 10) { clearInterval(wait); host(); } }, 100);
 }
 requestAnimationFrame(frame);
