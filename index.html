@@ -200,6 +200,17 @@
   @media (max-width: 760px) { #optionCols { gap: 18px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .volume { grid-template-columns: 76px minmax(0, 1fr) 46px; gap: 6px; } .bind { grid-template-columns: 76px minmax(0, 1fr); gap: 6px; } .bind button, .bind i { font-size: 12px; padding: 0 1px; } }
   @media (max-width: 600px) { #options { gap: 6px; } #options h2 { display: none; } #options h3 { font-size: 15px; } .volume, .bind { font-size: 14px; } #soundInfo, #keyInfo { font-size: 13px; margin-top: 4px; } #optionCols { grid-template-columns: minmax(0, 1fr); gap: 6px; } .volume { min-height: 30px; } .volume input { height: 28px; } .bind button, .bind i { min-height: 32px; } #volumes, #binds { gap: 4px; margin-top: 4px; } #soundInfo { min-height: 0; } }
   @media (max-height: 520px) { body.picking #start button { min-height: 40px; } }
+  /* ---------- Fadenkreuz ---------- */
+  .stack { display: grid; gap: 14px; align-content: start; }
+  #aim { display: grid; gap: 8px; margin-top: 8px; }
+  #aimLook { height: 76px; border-radius: 14px; display: grid; place-items: center; background: linear-gradient(90deg, #f3b27a 50%, #35234a 50%); }
+  .aimRow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .aimRow button, .aimRow label { height: 38px; min-height: 0; padding: 0; border-radius: 10px; border: 2px solid rgba(255, 241, 218, .35); background: rgba(255, 241, 218, .12); color: #fff1da; font: bold 14px "Trebuchet MS", sans-serif; display: grid; place-items: center; cursor: pointer; }
+  .aimRow button:hover { background: rgba(255, 241, 218, .28); } .aimRow button.on, .aimRow label.on { border-color: #ffc46b; box-shadow: 0 0 0 2px #ffc46b; }
+  .aimRow .hue, .aimRow .hue:hover { background: var(--hue); } .aimRow label { background: conic-gradient(#ff5b5b, #ffd23f, #5dff6b, #4fe3ff, #8a6bff, #ff6bd6, #ff5b5b); position: relative; overflow: hidden; } .aimRow label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .aimRow label:focus-within { outline: 3px solid #ffc46b; outline-offset: 2px; }
+  .aimRow.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .aimRow.three button.on { background: #ffc46b; color: #24152b; }
+  #aim .volume { min-height: 32px; } #aim .volume input { height: 26px; } #aim .off { opacity: .4; }
+  @media (min-width: 1120px) { body:not(.touching) #optionCols { grid-template-columns: minmax(0, 300px) minmax(0, 330px) minmax(0, 440px); gap: 36px; width: min(100%, 1150px); } body:not(.touching) .stack { display: contents; } }
   body.touching #optionCols { grid-template-columns: minmax(0, 420px); justify-content: center; } /* am Handy gibt es keine Tasten */
 </style>
 </head>
@@ -249,7 +260,8 @@
 <div id="options" role="dialog" aria-labelledby="optionsTitle" hidden>
   <h2 id="optionsTitle">Einstellungen</h2>
   <div id="optionCols">
-    <section><h3>Lautstärke</h3><div id="volumes"></div><p id="soundInfo" aria-live="polite"></p></section>
+    <div class="stack"><section><h3>Lautstärke</h3><div id="volumes"></div><p id="soundInfo" aria-live="polite"></p></section>
+    <section class="keyboard"><h3>Fadenkreuz</h3><div id="aim"></div></section></div>
     <section class="keyboard"><h3>Tasten</h3><div id="binds"></div><p id="keyInfo" aria-live="polite"></p></section>
   </div>
   <div id="optionRow"><button id="keysReset" class="keyboard">Tasten zurücksetzen</button><button id="optionsBack">Fertig</button></div>
@@ -273,7 +285,7 @@ const CFG = {
   // Rollen der Charaktere
   tauntRange: 450,                                             // Ignis zieht Gegner in diesem Umkreis auf sich
   shotCooldown: 0.45, shotTime: 0.18, shardSpeed: 1050, boltSpeed: 900, // Fernkampf von Frost und Luna
-  blinkRange: 320, blinkDamage: 1, chainRange: 280,            // Teleport und Blitz von Volt
+  blinkRange: 320, blinkDamage: 1, chainRange: 240,            // Teleport und Blitz von Volt; so weit um den getroffenen Gegner herum springt der Kettenblitz
   poisonTime: 5, poisonStacks: 4, poisonSlow: 0.08,            // Gift von Viper: so lange, so oft stapelbar, so viel langsamer je Stapel
   moonSpeed: 950, guardPause: 12,                              // Luna: große Sichel bei jedem dritten Schuss; Pause zwischen zwei Schilden
   auraRadius: 200, auraTime: 10,                               // Mondaura: so lange muss man für eine Heilung darin bleiben (Luna selbst doppelt so lange)
@@ -310,7 +322,20 @@ const KEYS = { // Tasten zu Beginn, "" = leeres Feld. Maustasten heißen Mouse0 
   attack: ["Mouse0", ""], dash: ["Mouse2", ""], pause: ["KeyP"], mute: ["KeyM"],
 };
 const freshKeys = () => Object.fromEntries(Object.entries(KEYS).map(([a, list]) => [a, [...list]]));
-const options = { volume: { all: 100, sfx: 100, music: 100, weather: 100 }, keys: freshKeys(), names: {} }; // names: Beschriftung der Tasten auf dieser Tastatur
+// Fadenkreuz: Form, Farbe und Maße. "normal" ist das dünne Kreuz des Browsers
+const AIM_SHAPES = { plus: "Kreuz", x: "X", dot: "Punkt", circle: "Kreis", target: "Zielscheibe", corners: "Ecken", normal: "Normal" };
+const AIM_COLORS = { "#ffffff": "Weiß", "#ff4d4d": "Rot", "#ffd23f": "Gelb", "#5dff6b": "Grün", "#4fe3ff": "Hellblau", "#ff6bd6": "Pink" };
+const AIM_SIZES = { size: ["Größe", 12, 64], width: ["Dicke", 1, 8], gap: ["Lücke", 0, 20] };
+const freshAim = () => ({ shape: "plus", color: "#ffffff", size: 30, width: 3, gap: 6, dot: true, edge: true });
+function loadAim(old) { // nur übernehmen, was gültig ist
+  if (!old || typeof old !== "object") return;
+  const a = options.aim;
+  if (Object.hasOwn(AIM_SHAPES, old.shape)) a.shape = old.shape;
+  if (/^#[0-9a-f]{6}$/i.test(old.color)) a.color = old.color;
+  for (const k in AIM_SIZES) if (Number.isFinite(old[k])) a[k] = clamp(Math.round(old[k]), AIM_SIZES[k][1], AIM_SIZES[k][2]);
+  for (const k of ["dot", "edge"]) if (typeof old[k] === "boolean") a[k] = old[k];
+}
+const options = { volume: { all: 100, sfx: 100, music: 100, weather: 100 }, keys: freshKeys(), names: {}, aim: freshAim() }; // names: Beschriftung der Tasten auf dieser Tastatur
 const badKey = code => !code || /^(F\d+|Escape|Unidentified|CapsLock|NumLock|ScrollLock|Pause|PrintScreen|ContextMenu|Delete|Backspace|(Control|Alt|Meta|OS).*)$/.test(code); // braucht der Browser oder das Menü
 try { // nur übernehmen, was gültig ist
   const old = JSON.parse(localStorage.getItem("arena-options")) || {}, used = new Set();
@@ -318,6 +343,7 @@ try { // nur übernehmen, was gültig ist
   if (old.keys) for (const a in KEYS) if (Array.isArray(old.keys[a])) options.keys[a] = KEYS[a].map((_, i) => old.keys[a][i]).map(c => typeof c !== "string" || badKey(c) ? "" : c);
   for (const a in KEYS) options.keys[a] = options.keys[a].map(c => c && !used.has(c) ? (used.add(c), c) : "");
   for (const [code, name] of Object.entries(old.names || {})) if (typeof name === "string" && name.length === 1) options.names[code] = name;
+  loadAim(old.aim);
 } catch {}
 function saveOptions() { try { localStorage.setItem("arena-options", JSON.stringify(options)); } catch {} }
 
@@ -712,7 +738,7 @@ const HEROES = [
   { name: "Frost", role: "Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisstab", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
   { name: "Volt", role: "Bewegung", hp: 100, pace: 1.15, dmg: [1, 2], ram: 0, blade: "storm", color: "#4fe3ff", sword: "Blitzklinge", about: "Schneller, sein Dash ist ein Teleport mit Blitz.", text: "der Blitz springt von Gegner zu Gegner weiter." },
   { name: "Viper", role: "Schwächen über Zeit", hp: 100, pace: 1, dmg: [1, 1], ram: 0, blade: "poison", color: "#7ddc3f", sword: "Giftklinge", about: "Treffer vergiften und machen Gegner langsamer.", text: "das Gift stapelt sich bis zu 4-mal." },
-  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter und bekommt bei jedem Wetter einen eigenen Buff.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
+  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [0.75, 1.25], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter und bekommt bei jedem Wetter einen eigenen Buff.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
 ];
 const trait = () => HEROES[p.kind];
 const heroIndex = v => Number.isInteger(v) && HEROES[v] ? v : 0;
@@ -831,7 +857,7 @@ const ITEMS = [
     apply() { p.dashDamage += 3; },
   },
   {
-    kind: 2, name: "Kettenblitz", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Blitz springt auf 4 statt 2 Gegner weiter und macht 2 Schaden. Trifft dein Teleport einen Gegner, löst auch er ihn aus.",
+    kind: 2, name: "Kettenblitz", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Blitz springt auf 4 statt 2 Gegner in der Nähe weiter und macht 2 Schaden. Trifft dein Teleport einen Gegner, löst auch er ihn aus.",
     more: k => `Er springt auf ${jumpsOf(k)} Gegner weiter und macht ${1 + k} Schaden. Ist nur ein Gegner da, trifft er ihn mit +${k - 1} Schaden.`,
     icon: '<path fill="none" stroke="#0a7fb8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="m11 15 17 12-8 9 22 1-4 13 15 1"/><path fill="none" stroke="#4fe3ff" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round" d="m11 15 17 12-8 9 22 1-4 13 15 1"/><circle cx="11" cy="14" r="9" fill="#0a7fb8"/><circle cx="11" cy="14" r="5" fill="#eafdff"/><circle cx="46" cy="36" r="8" fill="#0a7fb8"/><circle cx="46" cy="36" r="4.500" fill="#eafdff"/><circle cx="53" cy="52" r="9" fill="#0a7fb8"/><circle cx="53" cy="52" r="5" fill="#eafdff"/>',
     apply() {},
@@ -1039,7 +1065,52 @@ function tryVolume(k) { // kurze Klangprobe
   else if (k === "weather") airTrial = performance.now() + 1500;
   else { fireSwing(); sound(300, 520, 0.2, "square", 0.05); }
 }
+// ---------- Fadenkreuz: ein kleines SVG als Mauszeiger, so läuft es ohne Verzögerung mit ----------
+function aimImage({ shape, color, size, width, gap, dot, edge }) { // liefert Adresse des Bildes und seine Mitte
+  const r = size / 2, half = Math.ceil(r + width / 2 + 3), from = Math.min(gap, r - 2), n = v => +v.toFixed(2);
+  const lines = (a, b, turn) => [0, 1, 2, 3].map(i => { const w = turn + i * Math.PI / 2, c = Math.cos(w), s = Math.sin(w); return `M${n(c * a)} ${n(s * a)}L${n(c * b)} ${n(s * b)}`; }).join("");
+  const round = q => `M${n(q)} 0A${n(q)} ${n(q)} 0 1 1 ${n(-q)} 0A${n(q)} ${n(q)} 0 1 1 ${n(q)} 0Z`, c = r * 0.85, k = r * 0.4;
+  const path = { plus: () => lines(from, r, 0), x: () => lines(from, r, Math.PI / 4), dot: () => "", circle: () => round(r), target: () => round(r * 0.62) + lines(r * 0.4, r, 0),
+    corners: () => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => `M${n(x * (c - k))} ${n(y * c)}L${n(x * c)} ${n(y * c)}L${n(x * c)} ${n(y * (c - k))}`).join("") }[shape]();
+  const point = shape === "dot" ? Math.max(1.5, r * 0.45) : dot ? Math.max(1.2, width * 0.7) : 0, dark = "#1b1020";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${half * 2}" height="${half * 2}" viewBox="${-half} ${-half} ${half * 2} ${half * 2}"><g fill="none" stroke-linecap="round" stroke-linejoin="round">`
+    + (edge && path ? `<path d="${path}" stroke="${dark}" stroke-width="${width + 2.6}"/>` : "") + (edge && point ? `<circle r="${n(point + 1.3)}" fill="${dark}"/>` : "")
+    + (path ? `<path d="${path}" stroke="${color}" stroke-width="${width}"/>` : "") + (point ? `<circle r="${n(point)}" fill="${color}"/>` : "") + "</g></svg>";
+  return { url: "data:image/svg+xml," + encodeURIComponent(svg).replace(/[()']/g, q => "%" + q.charCodeAt(0).toString(16)), half };
+}
+function showAim() { // Mauszeiger, Vorschau und Knöpfe auf den Stand der Einstellungen bringen
+  const a = options.aim, plain = a.shape === "normal", image = plain ? null : aimImage(a), pointer = plain ? "crosshair" : `url("${image.url}") ${image.half} ${image.half}, crosshair`;
+  canvas.style.cursor = $("aimLook").style.cursor = pointer;
+  $("aimLook").innerHTML = plain ? '<svg width="25" height="25" viewBox="0 0 25 25" aria-hidden="true"><path d="M12.5 0v25M0 12.5h25" stroke="#1b1020" stroke-width="3"/><path d="M12.5 0v25M0 12.5h25" stroke="#fff"/></svg>' : `<img src="${image.url}" alt="">`;
+  for (const b of $("aim").querySelectorAll("[data-shape]")) { const on = b.dataset.shape === a.shape; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
+  for (const b of $("aim").querySelectorAll("[data-color]")) { const on = b.dataset.color === a.color; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
+  const own = $("aimColor"); own.value = a.color; own.parentNode.classList.toggle("on", !Object.hasOwn(AIM_COLORS, a.color));
+  for (const row of $("aim").querySelectorAll("[data-size]")) {
+    const k = row.dataset.size, input = row.querySelector("input"); if (+input.value !== a[k]) input.value = a[k]; row.querySelector("output").textContent = a[k];
+    row.classList.toggle("off", plain || (k === "gap" && a.shape !== "plus" && a.shape !== "x") || (k === "width" && a.shape === "dot"));
+  }
+  for (const b of $("aim").querySelectorAll("[data-switch]")) { const k = b.dataset.switch; b.classList.toggle("on", a[k]); b.setAttribute("aria-pressed", a[k]); b.classList.toggle("off", plain || (k === "dot" && a.shape === "dot")); }
+}
+function setAim(change) { Object.assign(options.aim, change); saveOptions(); showAim(); }
+function buildAim() {
+  const row = (name, html) => `<div class="aimRow ${name}">${html}</div>`;
+  $("aim").innerHTML = `<div id="aimLook" title="Vorschau: Fahr mit der Maus darüber"></div>`
+    + row("", Object.keys(AIM_SHAPES).map(k => `<button data-shape="${k}" title="${AIM_SHAPES[k]}" aria-label="Form: ${AIM_SHAPES[k]}">${k === "normal" ? '<svg width="21" height="21" viewBox="0 0 21 21" aria-hidden="true"><path d="M10.5 0v21M0 10.5h21" stroke="#fff1da"/></svg>' : `<img src="${aimImage({ ...freshAim(), shape: k, size: 20, width: 2, gap: 4 }).url}" alt="">`}</button>`).join(""))
+    + row("", Object.entries(AIM_COLORS).map(([c, name]) => `<button class="hue" data-color="${c}" style="--hue:${c}" title="${name}" aria-label="Farbe: ${name}"></button>`).join("") + `<label title="Eigene Farbe"><input id="aimColor" type="color" aria-label="Eigene Farbe"></label>`)
+    + Object.entries(AIM_SIZES).map(([k, [name, a, b]]) => `<label class="volume" data-size="${k}"><span>${name}</span><input type="range" min="${a}" max="${b}" step="1"><output></output></label>`).join("")
+    + row("three", `<button data-switch="dot">Mittelpunkt</button><button data-switch="edge">Dunkler Rand</button><button id="aimReset">Zurücksetzen</button>`);
+  $("aim").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; const { shape, color, switch: flip } = b.dataset;
+    if (shape) setAim({ shape }); else if (color) setAim({ color }); else if (flip) setAim({ [flip]: !options.aim[flip] }); else if (b.id === "aimReset") setAim(freshAim());
+  });
+  $("aim").addEventListener("input", e => {
+    const size = e.target.closest("[data-size]")?.dataset.size;
+    if (size) setAim({ [size]: +e.target.value }); else if (e.target.id === "aimColor") setAim({ color: e.target.value.toLowerCase() });
+  });
+  showAim();
+}
 function buildOptions() {
+  buildAim();
   for (const k in VOLUMES) {
     const row = document.createElement("label"); row.className = "volume";
     row.innerHTML = `<span>${VOLUMES[k]}</span><input type="range" min="0" max="100" step="5"><output></output>`;
@@ -1288,7 +1359,9 @@ function itemTrails(dt) {
   if (owns(STORM) && p.dash > 0) for (let i = 0; i < 2; i++) ember(p.x + rand(-14, 14), p.y - 27 + rand(-20, 20), 0, 0, "fire");
   if (owns(AURA) && Math.random() < dt * 12) { const a = rand(0, 7), r = auraSize() * Math.sqrt(Math.random()); wisp(p.x + Math.cos(a) * r, p.y - 27 + Math.sin(a) * r, 0, rand(-60, -25), pickColor(AURA), rand(0.6, 1.1), { r: rand(2, 4) }); }
 }
+const bossFight = () => wave > 0 && wave % CFG.bossEvery === 0;
 function kick(amount, stop = 0) {
+  if (!bossFight()) return; // Zeitlupe und Wackeln gibt es nur im Bosskampf
   if (!calm) shake = Math.max(shake, amount);
   hitstop = Math.max(hitstop, stop / crowd(1)); // zu mehreren kürzer, sonst stockt das Spiel dauernd
 }
@@ -1429,7 +1502,7 @@ function updateWeather(dt) {
 const MOON_SKY = {
   storm:     { text: "schießt viel schneller", rate: 0.7 },
   leaves:    { text: "der Wind schiebt nicht, Schüsse fliegen weiter", steady: 1, fast: 1 },
-  gold:      { text: "Schüsse machen 1 Schaden mehr", dmg: 1 },
+  gold:      { text: "Schüsse machen mehr Schaden", dmg: 0.5 },
   blizzard:  { text: "der Wind schiebt nicht, Schüsse bremsen Gegner", steady: 1, cold: 1 },
   hail:      { text: "alle 6 Sekunden ein Schild", guard: 1 },
   aurora:    { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
@@ -1439,14 +1512,14 @@ const MOON_SKY = {
   monsoon:   { text: "rutscht nicht und schießt schneller", steady: 1, rate: 0.5 },
   fog:       { text: "Schüsse finden Gegner von allein", seek: 1 },
   fireflies: { text: "Schüsse finden Gegner und fliegen weiter", seek: 1, fast: 1 },
-  ash:       { text: "der Wind schiebt nicht, 1 Schaden mehr", steady: 1, dmg: 1 },
+  ash:       { text: "der Wind schiebt nicht, mehr Schaden", steady: 1, dmg: 0.5 },
   lavarain:  { text: "alle 6 Sekunden ein Schild", guard: 1 },
   updraft:   { text: "ein Sprung mehr, Schüsse fliegen weiter", jump: 1, fast: 1 },
   current:   { text: "die Strömung schiebt nicht, Dash lädt schneller", steady: 1, dash: 1 },
   ink:       { text: "Schüsse finden Gegner von allein", seek: 1 },
   bubbles:   { text: "alle 6 Sekunden ein Schild aus Luft", guard: 1 },
   ghostfog:  { text: "Schüsse gehen durch 2 Gegner", pierce: 2 },
-  bloodmoon: { text: "Mondkraft: 1 Schaden mehr und schnellere Schüsse", dmg: 1, rate: 0.5 },
+  bloodmoon: { text: "Mondkraft: mehr Schaden und schnellere Schüsse", dmg: 0.5, rate: 0.5 },
   witching:  { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
   steam:     { text: "alle 6 Sekunden ein Schild", guard: 1 },
   oil:       { text: "rutscht nicht, Schüsse gehen durch 1 Gegner", steady: 1, pierce: 1 },
@@ -1455,7 +1528,7 @@ const MOON_SKY = {
   jet:       { text: "der Wind schiebt nicht, läuft schneller", steady: 1, speed: 0.25 },
   rainbow:   { text: "der Schild hält 2 Treffer", guard: 2 },
   stars:     { text: "zwei Mondsplitter mehr je Schuss", more: 1 },
-  eclipse:   { text: "Mondkraft: 1 Schaden mehr, Schüsse finden Gegner", dmg: 1, seek: 1 },
+  eclipse:   { text: "Mondkraft: mehr Schaden, Schüsse finden Gegner", dmg: 0.5, seek: 1 },
   gravity:   { text: "Schüsse fliegen weiter und durch 2 Gegner", fast: 1, pierce: 2 },
 };
 const moonUp = () => p.kind === 4 && weatherPower() > 0.3; // bekommt p gerade einen Wetter-Buff?
@@ -1591,13 +1664,18 @@ function nextWave() {
   if (wave >= CFG.flameWave && active().some(q => !q.blade)) placePowerup(); // Gegner kommen erst nach der Schwertwahl
   else spawnWave();
 }
+// Kraft einer Welle: sie wächst immer weiter. Bis Welle 20 kommen dafür mehr Monster, danach werden es weniger, und jedes einzelne wird stärker
+const TOUGH = 0.65; // wie stark der Rest der Kraft ins Leben der einzelnen Monster geht
+const force = () => (2 + strain() * 2.3 + strain() ** 2 * 0.03) / 2;
+const horde = () => Math.max(12, 21 - 0.15 * Math.max(0, wave - 20)); // so viel Kraft darf höchstens als Anzahl kommen
+const might = () => bossFight() ? 1 : Math.max(1, force() / horde()); // so viel stärker ist dafür jedes Monster
 function spawnWave() {
   if (wave % CFG.bossEvery === 0) { // Bosswelle: nur der Boss dieser Karte
     spawns.push({ type: MAP.boss, x: W / 2, y: 330, t: 2, warn: 1.6 });
     return;
   }
-  // Mit jeder Welle kommen mehr Gegner in kürzerem Abstand, und die schweren werden häufiger
-  const hard = strain(); let budget = (2 + hard * 2.3 + hard * hard * 0.03) / 2 * crowd(0.25), delay = 0.5; // wenige, dafür starke Monster
+  // Die Gegner kommen in immer kürzerem Abstand, und die schweren werden häufiger
+  let budget = Math.min(force(), horde()) * crowd(0.25), delay = 0.5; // erst werden es mehr, später weniger, dafür stärkere
   while (budget > 0) {
     const pool = ["walker", "walker"];
     if (wave >= 2 && budget >= 2) pool.push("flyer");
@@ -1619,8 +1697,12 @@ function spawnWave() {
 }
 function addEnemy(s) {
   const d = TYPES[s.type];
-  const life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" || s.type === "decoy" ? 1 : veteran()));
+  const extra = d.boss || s.type === "mummy" || s.type === "decoy" ? 1 : might(), life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" || s.type === "decoy" ? 1 : veteran()) * extra ** TOUGH);
   enemies.push({ ...d, hp: life, type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: life, flash: 0, stun: 0, face: 1, t: s.type === "penguin" ? rand(0.1, 0.8) : rand(0.8, 1.8), state: "move", phase: rand(0, 6) }); // Pinguine rutschen bald nach dem Erscheinen los
+  if (extra > 1.05) { // späte Monster: größer, härter und mehr Punkte wert
+    const e = enemies[enemies.length - 1], big = 1 + Math.min(0.35, 0.06 * (extra - 1));
+    Object.assign(e, { big, w: Math.round(d.w * big), h: Math.round(d.h * big), harm: 1 + Math.min(0.5, 0.08 * (extra - 1)), pts: Math.round(d.pts * extra / 10) * 10 });
+  }
   burst(s.x, s.y - d.h / 2, d.color, 12);
   if (d.boss) {
     // Bei jeder Wiederkehr hat ein Boss 50 % mehr Leben
@@ -1794,7 +1876,7 @@ function landFlask(s, dt) { // zerbricht auf Boden oder Plattform und hinterläs
   const f = s.vy > 0 && PLATFORMS.find(f => s.y - s.vy * dt <= f.y && s.y >= f.y && s.x > f.x && s.x < f.x + f.w);
   if (!f && s.y < FLOOR) return false;
   const r = 60, x = f ? clamp(s.x, f.x + r, f.x + f.w - r) : clamp(s.x, LEFT + r, RIGHT - r), y = f ? f.y : FLOOR;
-  shots.push({ x, y, vx: 0, vy: 0, r, puddle: true, fixed: true, mine: false, life: 2.6, lava: s.lava, hard: s.hard });
+  shots.push({ x, y, vx: 0, vy: 0, r, puddle: true, fixed: true, mine: false, life: 2.6, lava: s.lava, hard: s.hard, harm: s.harm });
   burst(s.x, y - 6, s.lava ? "#ffb13c" : "#c8f58a", 16, 380); sound(1300, 260, 0.16, "triangle", 0.06); s.life = 0;
   return true;
 }
@@ -2191,6 +2273,40 @@ function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift (oder eine eigene F
 }
 const mayShoot = e => !(e.shot?.life > 0 && !e.shot.mine); // jedes normale Monster hat höchstens ein Geschoss in der Luft
 const roleOf = e => e.base || e.type, SLIDE = 0.85; // so lange rutscht der Pinguin
+// Kleine Monster folgen dem Spieler auf die Plattformen, bei hohen über eine niedrigere dazwischen
+const gapTo = (x, f) => Math.max(0, f.x - x, x - f.x - f.w);
+function climbTo(e) { // nächste Plattform auf dem Weg nach oben, sonst null
+  if (p.grounded) e.aimY = p.y; // springt der Spieler, zählt weiter, wo er zuletzt stand
+  const goal = e.aimY ?? p.y; let best = null, low = Infinity;
+  if (goal > e.y - 60) return null;
+  for (const f of PLATFORMS) {
+    const up = e.y - f.y; if (up < 30 || up > 205 || f.y < goal - 10) continue;
+    const cost = gapTo(e.x, f) + 1.5 * gapTo(p.x, f); if (cost < low) { low = cost; best = f; }
+  }
+  return best;
+}
+const inHop = (e, f) => gapTo(e.x, f) < (e.y < FLOOR ? 240 : 60); // vom Boden aus erst darunter laufen, von einer Plattform aus hinüberspringen
+function hopOnto(e, f) { // genau so hoch und weit, dass es oben landet
+  const g2 = 2 * CFG.gravity, v = Math.sqrt(g2 * (e.y - f.y + 34)), t = (v + Math.sqrt(g2 * 34)) / CFG.gravity;
+  const on = x => clamp(x, f.x + 24, f.x + f.w - 24), near = on(e.x), to = near + clamp(on(p.x) - near, -70, 70);
+  e.vy = -v; e.vx = (to - e.x) / t; e.face = Math.sign(e.vx) || e.face; e.hop = true; e.drop = 0;
+  burst(e.x, e.y, MAP.dust, 6, 170); sound(300, 620, 0.12, "triangle", 0.03);
+}
+function climb(e, dt) { // true: das Monster klettert, springt oder lässt sich fallen, statt einfach loszulaufen
+  e.hopT = Math.max(0, (e.hopT ?? rand(0.3, 0.9)) - dt);
+  if (e.drop && e.y > e.dropY + 20) e.drop = 0;
+  if (e.hop) { if (!e.grounded) return true; e.hop = false; e.hopT = rand(0.25, 0.7); }
+  if (!e.grounded) return false;
+  const f = climbTo(e);
+  if (!f) {
+    if (e.y < FLOOR && (e.aimY ?? p.y) > e.y + 60 && Math.abs(p.x - e.x) < 160) { e.drop = 1; e.dropY = e.y; } // Spieler ist darunter: durch die Plattform fallen
+    return false;
+  }
+  if (inHop(e, f)) { e.vx = approach(e.vx, 0, 2600 * dt); if (e.hopT <= 0) hopOnto(e, f); return true; }
+  const go = Math.sign(clamp(e.x, f.x + 24, f.x + f.w - 24) - e.x) || 1;
+  e.face = go; e.vx = approach(e.vx, go * Math.min(130 + wave * 6, 290), 900 * dt); e.t = Math.max(0, e.t - dt);
+  return true;
+}
 function updateEnemy(e, dt) {
   e.flash -= dt; e.stun -= dt; e.phase += dt;
   const dx = p.x - e.x, dir = Math.sign(dx) || 1, cy = e.y - e.h / 2;
@@ -2245,7 +2361,10 @@ function updateEnemy(e, dt) {
       if (e.grounded) {
         e.face = dir; e.vx = approach(e.vx, 0, 2200 * dt);
         if (e.t <= 0 && Math.abs(p.y - e.y) < 45 && Math.abs(dx) < 200 && !e.licked) { e.licked = true; e.state = "gulp"; e.t = 0.42; sound(150, 90, 0.3, "square", 0.05); }
-        else if (e.t <= 0) { e.licked = false; e.drop = p.y > e.y + 60 ? 1 : 0; e.vy = p.y < e.y - 60 ? -900 : -540; e.vx = dir * rand(240, 340) * quick(); e.t = rand(0.65, 1.1); }
+        else if (e.t <= 0) {
+          const f = climbTo(e); e.licked = false; e.drop = p.y > e.y + 60 ? 1 : 0; e.t = rand(0.65, 1.1);
+          if (f && inHop(e, f)) hopOnto(e, f); else { const to = f ? Math.sign(clamp(e.x, f.x + 24, f.x + f.w - 24) - e.x) || dir : dir; e.face = to; e.vy = -540; e.vx = to * rand(240, 340) * quick(); }
+        }
       }
     }
     else if (belly) {
@@ -2258,6 +2377,7 @@ function updateEnemy(e, dt) {
         if (e.t <= 0 && e.state === "getup") { e.state = "move"; e.t = rand(1.2, 2.4); }
         else if (e.t <= 0) { e.state = "slide"; e.t = SLIDE; e.vy = -230; sound(900, 220, 0.5, "triangle", 0.05); burst(e.x, e.y, "#ffffff", 9, 240); }
       }
+    } else if (roleOf(e) === "walker" && e.stun <= 0 && climb(e, dt)) { // ist gerade auf dem Weg zu einer Plattform
     } else if ((roleOf(e) === "walker" || e.type === "mummy") && e.stun <= 0) {
       e.face = dir;
       const sp = e.type === "mummy" ? 115 : Math.min(130 + wave * 6, 290);
@@ -2327,7 +2447,7 @@ function touchEnemy(e) {
 }
 
 // ---------- Spieler ----------
-const harmOf = e => !e ? CFG.hit : e.boss || e.type === "decoy" ? CFG.bossHit : roleOf(e) === "brute" ? CFG.heavyHit : CFG.hit;
+const harmOf = e => !e ? CFG.hit : e.boss || e.type === "decoy" ? CFG.bossHit : Math.round((roleOf(e) === "brute" ? CFG.heavyHit : CFG.hit) * (e.harm || 1));
 function hurtPlayer(fromX, dmg = harmOf(striker)) {
   if (p.inv > 0 || p.dash > 0 || mode !== "play") return;
   if (p.guard) { // der Schild zerspringt, die HP bleiben
@@ -2370,20 +2490,21 @@ function blink() {
   if (first) chain(first); // nur wenn der Teleport wirklich jemanden getroffen hat
 }
 // Kettenblitz von Volt: springt von Gegner zu Gegner, jeder wird nur einmal getroffen
-const jumpsOf = k => 2 + 2 * k, rangeOf = k => CFG.chainRange + 50 * k;
-function nextLink(x, y, reach, done) {
+const jumpsOf = k => 2 + 2 * k;
+function nextLink(x, y, reach, done, inside) {
   let found = null;
-  for (const o of enemies) { const d = Math.hypot(o.x - x, o.y - o.h / 2 - y) - o.w / 2; if (o.hp > 0 && !done.has(o) && d < reach) { reach = d; found = o; } }
+  for (const o of enemies) { const d = Math.hypot(o.x - x, o.y - o.h / 2 - y) - o.w / 2; if (o.hp > 0 && !done.has(o) && d < reach && inside(o)) { reach = d; found = o; } }
   return found;
 }
 function chain(e) {
-  const k = owns(CHAIN), done = new Set([e]); let from = e;
+  const k = owns(CHAIN), done = new Set([e]), cx = e.x, cy = e.y - e.h / 2; let from = e;
+  const inside = o => Math.hypot(o.x - cx, o.y - o.h / 2 - cy) - o.w / 2 < CFG.chainRange; // alle Ziele liegen in einem festen Kreis um den ersten Treffer
   for (let i = 0; i < jumpsOf(k); i++) {
-    const o = nextLink(from.x, from.y - from.h / 2, rangeOf(k), done); if (!o) break;
+    const o = nextLink(from.x, from.y - from.h / 2, CFG.chainRange, done, inside); if (!o) break;
     done.add(o); zap(from.x, from.y - from.h / 2, o.x, o.y - o.h / 2, 1 + 0.12 * k); if (k) ring(o.x, o.y - o.h / 2, 34 + o.w / 2, SPARKS.storm[1], 0.25, 1, 6);
     hurtEnemy(o, 1 + k, Math.atan2(o.y - from.y, o.x - from.x), 160); from = o;
   }
-  if (done.size > 1) sound(3000, 400, 0.12, "sawtooth", 0.03);
+  if (done.size > 1) { sound(3000, 400, 0.12, "sawtooth", 0.03); ring(cx, cy, CFG.chainRange, SPARKS.storm[1], 0.22, 1, 3); }
   else if (k > 1 && e.hp > 0) { zap(e.x + rand(-60, 60), e.y - e.h - 170, e.x, e.y - e.h / 2, 1.3); hurtEnemy(e, k - 1, 0, 0, SPARKS.storm[1]); }
 }
 // Fernkampf von Frost und Luna
@@ -2580,7 +2701,7 @@ function update(dt) {
   const full = enemies.length >= 10 + 4 * present(); // zu viele auf einmal: der Nachschub wartet kurz
   for (const s of spawns) { if (full && s.t > s.warn && s.t - dt <= s.warn) continue; s.t -= dt; if (s.t <= 0) addEnemy(s); }
   spawns = spawns.filter(s => s.t > 0);
-  for (const e of enemies) if (e.hp > 0 && mode === "play") as(targetOf(e, dt), () => { if (!e.boss && e.type !== "decoy") e.x = clamp(e.x + windPush() * 0.4 * dt, LEFT + e.w / 2, RIGHT - e.w / 2); const n = shots.length; striker = e; updateEnemy(e, dt * paceOf(e)); striker = null; if (e.boss || e.type === "decoy") for (let i = n; i < shots.length; i++) shots[i].hard = true; });
+  for (const e of enemies) if (e.hp > 0 && mode === "play") as(targetOf(e, dt), () => { if (!e.boss && e.type !== "decoy") e.x = clamp(e.x + windPush() * 0.4 * dt, LEFT + e.w / 2, RIGHT - e.w / 2); const n = shots.length; striker = e; updateEnemy(e, dt * paceOf(e)); striker = null; if (e.boss || e.type === "decoy") for (let i = n; i < shots.length; i++) shots[i].hard = true; else if (e.harm) for (let i = n; i < shots.length; i++) shots[i].harm = e.harm; });
   for (const e of enemies) if (e.hp > 0) {
     if (e.chill > 0) e.chill -= dt;
     if (e.psn > 0) { e.psn -= dt; e.psnT -= dt; if (e.psnT <= 0) { e.psnT = 1; poisonTick(e); } } // Gift wirkt jede Sekunde
@@ -2622,7 +2743,7 @@ function update(dt) {
         s.life = 0; break;
       }
     } else for (const q of active()) as(q, () => {
-      if (s.life > 0 && p.dash <= 0 && p.inv <= 0 && touchesPlayer(s)) { hurtPlayer(s.x, s.hard ? CFG.bossHit : CFG.hit); if (!s.fixed) s.life = 0; }
+      if (s.life > 0 && p.dash <= 0 && p.inv <= 0 && touchesPlayer(s)) { hurtPlayer(s.x, s.hard ? CFG.bossHit : Math.round(CFG.hit * (s.harm || 1))); if (!s.fixed) s.life = 0; }
     });
     if (s.stay) { s.x = clamp(s.x, LEFT, RIGHT); s.y = clamp(s.y, 0, FLOOR); }
     if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < 0) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) { const cold = s.ice || s.snow; burst(s.x, s.y, s.goo || ORBS[s.orb]?.[1] || (cold ? "#d8f6ff" : "#ff8a3c"), cold ? 9 : 5, cold ? 240 : 150); } s.life = 0; }
@@ -3943,9 +4064,9 @@ function drawEnemy(e) {
   if (e.type === "pharaoh") return drawPharaoh(e);
   if (e.type === "witch" || e.type === "decoy") return drawWitch(e);
   if (BOSS_ART[e.type]) return BOSS_ART[e.type](e);
-  shade(e.x, e.y, e.w * 0.5); g.save(); g.translate(e.x, e.y); g.scale(e.face, 1);
+  shade(e.x, e.y, e.w * 0.5); g.save(); g.translate(e.x, e.y); const big = e.big || 1; g.scale(e.face * big, big);
   if (e.state === "windup" || e.state === "prep") g.translate(Math.sin(time * 70) * (e.state === "prep" ? 2 : 3), 0);
-  const { w, h } = e;
+  const w = e.w / big, h = e.h / big;
   g.fillStyle = e.flash > 0 ? "#fff" : e.state === "windup" ? "#c23b3b" : e.color;
   if (CREATURES[e.type]) CREATURES[e.type](e, col => e.flash > 0 ? "#fff" : col);
   else if (e.type === "walker") {
@@ -3978,7 +4099,7 @@ function drawEnemy(e) {
   }
   g.restore();
   if (e.hp < e.max) {
-    box(INK, e.x - 23, e.y - h - 18, 46, 8, 4); box("#ff6b5e", e.x - 21, e.y - h - 16, Math.max(4, 42 * e.hp / e.max), 4, 2);
+    box(INK, e.x - 23, e.y - e.h - 18, 46, 8, 4); box("#ff6b5e", e.x - 21, e.y - e.h - 16, Math.max(4, 42 * e.hp / e.max), 4, 2);
   }
 }
 // Brennendes Schwert, Griff im Ursprung, Klinge zeigt nach rechts
@@ -4446,7 +4567,7 @@ function fromGuest(m, seat) {
   else if (m.k === "pick") pick(seat.who, m.i);
 }
 // Um Daten zu sparen, geht nur über die Leitung, was vom Normalwert abweicht und was ein Gast zum Zeichnen braucht
-const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT", "licked", "drip", "shot", "cd", "to", "toY", "laid", "up", "count", "aimAt", "turn"]; // innere Werte der Gegner
+const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT", "licked", "drip", "shot", "cd", "to", "toY", "laid", "up", "count", "aimAt", "turn", "harm", "hop", "hopT", "dropY", "aimY"]; // innere Werte der Gegner
 const PRIVATE = ["guardT", "wardT", "gift", "drain", "leech", "surge", "combo", "comboT", "sq", "wasAir", "lag", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
 const slim = q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)));
 const BLANK = { ...slim(newPlayer(0, 0, 0)), gone: true }; // bei allen Geräten gleich, egal wer welchen Charakter gewählt hat
