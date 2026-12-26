@@ -177,6 +177,29 @@
   #invite button { min-height: 44px; font-size: 16px; padding: 0 16px; background: #ffc46b; color: #24152b; }
   #go:disabled { opacity: .55; cursor: default; }
   @media (orientation: portrait) { #mates { order: 7; } }
+  /* ---------- Benutzername und Weltrangliste ---------- */
+  #ranksOpen { min-height: 48px; font-size: 18px; background: #7a4fb5; color: #fff1da; } #ranksOpen:hover { background: #8d61c9; }
+  #nameOpen { position: absolute; left: calc(14px + var(--l)); top: calc(12px + var(--t)); min-height: 40px; padding: 0 16px; font-size: 16px; background: rgba(255, 241, 218, .18); color: #fff1da; } #nameOpen:hover { background: rgba(255, 241, 218, .3); }
+  #ranks { position: fixed; inset: 0; z-index: 3; overflow: auto; touch-action: pan-y; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; text-align: center; color: #fff1da; background: #2a1626; padding: calc(8px + var(--t)) calc(14px + var(--r)) calc(8px + var(--b)) calc(14px + var(--l)); }
+  #ranks[hidden], #nameOpen[hidden], #rankMove[hidden] { display: none; }
+  #ranks > * { flex-shrink: 0; } #ranks h2 { font-size: 30px; line-height: 1.1; }
+  #rankTabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; } .rankTabs { display: flex; justify-content: center; gap: 6px; }
+  .rankTabs button { min-height: 40px; padding: 0 16px; font-size: 16px; background: rgba(255, 241, 218, .16); color: #fff1da; } .rankTabs button:hover { background: rgba(255, 241, 218, .28); }
+  .rankTabs button.on { background: #fff1da; color: #24152b; }
+  #rankCols { display: grid; grid-template-columns: minmax(0, 17fr) minmax(0, 10fr); gap: clamp(12px, 3vw, 28px); align-items: center; width: min(100%, 880px); }
+  #rankList { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  #rankList li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 62px 76px 96px; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 10px; background: rgba(255, 241, 218, .1); font-size: 15px; text-align: left; font-variant-numeric: tabular-nums; }
+  #rankList li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rankList span:nth-child(2) { font-weight: bold; } #rankList span:nth-child(4), #rankList span:last-child { text-align: right; } #rankList span:last-child { font-weight: bold; }
+  #rankList li.mine { background: #ffc46b; color: #24152b; } #rankList li.note { display: block; padding: 14px; text-align: center; }
+  #rankMe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: center; font-size: 15px; line-height: 1.35; } #rankMe label { font-weight: bold; }
+  .rankRow { display: flex; gap: 6px; width: 100%; } .rankRow button { min-height: 44px; padding: 0 14px; font-size: 16px; }
+  #rankMe input { flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: #fff1da; color: #24152b; font: bold 18px "Trebuchet MS", sans-serif; user-select: text; -webkit-user-select: text; } #rankMe input:focus-visible { outline: 3px solid #ffc46b; outline-offset: 2px; }
+  #rankNote { min-height: 2.7em; font-size: 14px; color: #ffc46b; }
+  #rankMove { width: 100%; font-size: 14px; } #rankMove summary { cursor: pointer; padding: 6px; } #rankMove p { margin: 4px 0 8px; } #rankMove #rankCode { font-size: 14px; height: 38px; margin-bottom: 6px; } #rankMove .rankRow button { flex: 1; min-height: 38px; font-size: 14px; }
+  #rankDelete { min-height: 36px; padding: 0 12px; font-size: 14px; background: rgba(255, 241, 218, .16); color: #fff1da; } #rankDelete:hover { background: rgba(255, 241, 218, .28); } #rankMe button:disabled { opacity: .5; }
+  #ranksBack { min-height: 44px; font-size: 16px; }
+  @media (max-height: 560px) { #ranks { gap: 6px; } #ranks h2 { display: none; } .rankTabs button, #nameOpen { min-height: 32px; font-size: 14px; } #rankList { gap: 2px; } #rankList li { min-height: 24px; font-size: 13px; } #rankMe { gap: 5px; font-size: 13px; } #rankNote { font-size: 12px; } #ranksBack { min-height: 36px; } }
+  @media (max-width: 640px) { #nameOpen { position: static; } #ranks { gap: 10px; } #rankList { gap: 3px; } #rankMe { gap: 7px; } #rankCols { grid-template-columns: minmax(0, 1fr); gap: 10px; } #rankList li { grid-template-columns: 26px minmax(0, 1fr) 62px 80px; gap: 6px; font-size: 14px; min-height: 28px; } #rankList li:not(.note) span:nth-child(3) { display: none; } }
   button { border-radius: 16px; } #cards button { border-radius: 24px; } #heroes button { border-radius: 18px; } #heroes canvas { background: #f6dfb9; border-radius: 13px; } /* alles weich und rund */
   /* ---------- Einstellungen: Lautstärke und Tasten ---------- */
   #optionsOpen { min-height: 48px; font-size: 18px; background: rgba(255, 241, 218, .18); color: #fff1da; } #optionsOpen:hover { background: rgba(255, 241, 218, .3); }
@@ -231,6 +254,7 @@
   <button id="stop" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 </div>
 <div id="overlay">
+  <button id="nameOpen" hidden></button>
   <h1 id="title">Dashkins</h1>
   <p id="info">Überlebe so viele Wellen, wie du kannst.</p>
   <div id="invite" hidden>
@@ -255,7 +279,7 @@
     <dt id="helpPause"></dt><dd>Pause / Ton</dd>
   </dl>
   <p id="turn" class="fingers">Quer gehalten ist das Bild größer.</p>
-  <div id="start"><button id="go">Kampf starten</button><button id="optionsOpen">Einstellungen</button></div>
+  <div id="start"><button id="go">Kampf starten</button><button id="ranksOpen">Rangliste</button><button id="optionsOpen">Einstellungen</button></div>
 </div>
 <div id="options" role="dialog" aria-labelledby="optionsTitle" hidden>
   <h2 id="optionsTitle">Einstellungen</h2>
@@ -265,6 +289,22 @@
     <section class="keyboard"><h3>Tasten</h3><div id="binds"></div><p id="keyInfo" aria-live="polite"></p></section>
   </div>
   <div id="optionRow"><button id="keysReset" class="keyboard">Tasten zurücksetzen</button><button id="optionsBack">Fertig</button></div>
+</div>
+<div id="ranks" role="dialog" aria-labelledby="ranksTitle" hidden>
+  <h2 id="ranksTitle">Weltrangliste</h2>
+  <div id="rankTabs"><div id="rankWays" class="rankTabs" role="group" aria-label="Allein oder Koop"></div><div id="rankLevels" class="rankTabs" role="group" aria-label="Stärke der Monster"></div></div>
+  <div id="rankCols">
+    <ol id="rankList" aria-live="polite"></ol>
+    <section id="rankMe">
+      <p id="rankOwn"></p>
+      <label for="rankName">Dein Benutzername</label>
+      <div class="rankRow"><input id="rankName" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button id="rankSave">Speichern</button></div>
+      <p id="rankNote" aria-live="polite"></p>
+      <details id="rankMove"><summary>Name auf anderem Gerät benutzen</summary><p>Hier den Code kopieren und dort einfügen. Das gilt auch zwischen Singleplayer und Koop.</p><input id="rankCode" aria-label="Konto-Code" placeholder="Konto-Code" autocomplete="off" spellcheck="false"><div class="rankRow"><button id="codeCopy">Code kopieren</button><button id="codeUse">Anmelden</button></div></details>
+      <button id="rankDelete" hidden>Name und Einträge löschen</button>
+    </section>
+  </div>
+  <button id="ranksBack">Fertig</button>
 </div>
 <div id="choice" hidden>
   <h2>Wähle ein Item</h2>
@@ -781,10 +821,201 @@ function buildHeroes() { // Knöpfe mit Bild der Figur und ihrem Schwert
   selectHero(myHero);
 }
 
+// ---------- Benutzername und Weltrangliste (Firebase): ohne Internet wartet der Rekord auf dem Gerät und wird später gesendet ----------
+const ONLINE = { project: "dashkins-ab7f0", key: "AIzaSyBJnF7xe52u2es3A8r5UyWSmXd-MbOx27Y" }; // Projekt-ID und Web-API-Schlüssel aus den Firebase-Einstellungen. Beide dürfen öffentlich sein, geschützt wird mit den Regeln. Leer: Rangliste ist aus
+const RANK_ROWS = 10, WAY = "koop"; // WAY: auf welche Liste dieses Spiel zählt
+const WAYS = { solo: "Allein", koop: "Koop" };
+const boardOf = (level, way = WAY) => way + "-" + level; // je Spielart und Stärke eine eigene Liste
+const BOARDS = Object.keys(WAYS).flatMap(way => Object.keys(LEVELS).map(level => boardOf(level, way)));
+const rank = { name: "", claimed: "", old: [], top: {}, sent: {}, uid: "", refresh: "" }; // claimed: dieser Name gehört uns online; old: frühere Namen, die noch freigegeben werden; top: bester Kampf je Liste; sent: was davon schon online steht
+let fair = true, runLevel = "medium", runNo = 0, topRun = -1; // zählt der laufende Kampf, auf welcher Stärke, der wievielte; topRun: in diesem Kampf fiel der Rekord
+let rankWay = WAY, rankLevel = "medium", rankAsk = 0, token = "", tokenEnd = 0, sending = null;
+const UMLAUTS = { "ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss" };
+const cleanName = v => String(v ?? "").normalize("NFC").trim().replace(/[äöüÄÖÜß]/g, c => UMLAUTS[c]).replace(/ +/g, "_").replace(/[^A-Za-z0-9_-]/g, "").replace(/^[_-]+/, "").slice(0, 12);
+const whole = v => Math.max(0, Math.floor(+v) || 0);
+const worth = t => t ? t.wave * 1e9 + t.score : 0; // erst zählt die Welle, bei Gleichstand die Punkte
+const runOf = t => ({ wave: clamp(whole(t.wave), 1, 1000), score: Math.min(whole(t.score), 1e7), hero: heroIndex(whole(t.hero)) });
+try { // gespeicherten Stand nur übernehmen, wenn er gültig ist
+  const old = JSON.parse(localStorage.getItem("arena-rank")) || {};
+  rank.name = cleanName(old.name); if (rank.name.length < 3) rank.name = "";
+  for (const k of ["uid", "refresh", "claimed"]) if (typeof old[k] === "string") rank[k] = old[k];
+  if (Array.isArray(old.old)) rank.old = old.old.map(cleanName).filter(Boolean);
+  for (const board of BOARDS) {
+    const t = old.top?.[board] || old.top?.[board.replace("solo-", "")], s = old.sent?.[board]; // früher gab es nur die Listen für allein
+    if (whole(t?.wave)) rank.top[board] = runOf(t);
+    if (whole(s?.worth)) rank.sent[board] = { worth: whole(s.worth), name: String(s.name) };
+  }
+} catch {}
+function saveRank() { try { localStorage.setItem("arena-rank", JSON.stringify(rank)); } catch {} }
+const waitsToSend = board => { const t = rank.top[board], s = rank.sent[board]; return !!t && (!s || s.worth < worth(t) || s.name !== rank.name); };
+function noteScore(w = wave, s = score) { // bester Kampf je Liste, wird zusammen mit dem Rekord gespeichert
+  const board = boardOf(runLevel), run = runOf({ wave: w, score: s, hero: players[me].kind });
+  if (!fair || !run.score || worth(run) <= worth(rank.top[board])) return;
+  rank.top[board] = run; topRun = runNo; saveRank();
+}
+async function askOnline(url, body, { method = "POST", auth = false } = {}) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000), headers = {};
+  if (typeof body === "object" && !(body instanceof URLSearchParams)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
+  if (auth) headers.Authorization = "Bearer " + token;
+  try {
+    const r = await fetch(`${url}?key=${encodeURIComponent(ONLINE.key)}`, { method, headers, body, signal: stop.signal, cache: "no-store" });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) return data;
+    if (r.status === 401) token = "";
+    throw Object.assign(new Error(`${r.status} ${(Array.isArray(data) ? data[0] : data)?.error?.message || ""}`), { status: r.status });
+  } finally { clearTimeout(timer); }
+}
+const docs = path => `https://firestore.googleapis.com/v1/projects/${ONLINE.project}/databases/(default)/documents/${path}`;
+const accounts = action => "https://identitytoolkit.googleapis.com/v1/accounts:" + action;
+const entryPath = board => docs(`rangliste/${board}/spieler/${rank.uid}`), namePath = name => docs("namen/" + name.toLowerCase());
+const unpacked = d => Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, v.stringValue ?? +v.integerValue]));
+const packed = o => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? { integerValue: String(v) } : { stringValue: v }])) });
+async function readDoc(url) { try { return unpacked(await askOnline(url, undefined, { method: "GET" })); } catch (e) { if (e.status === 404) return null; throw e; } }
+const writeDoc = (url, data) => askOnline(url, packed(data), { method: "PATCH", auth: true });
+const dropDoc = url => askOnline(url, undefined, { method: "DELETE", auth: true });
+function useToken(id, uid, refresh, seconds) { token = id; tokenEnd = Date.now() + (whole(seconds) - 120) * 1000; rank.uid = uid; rank.refresh = refresh; saveRank(); }
+const renew = refresh => askOnline("https://securetoken.googleapis.com/v1/token", new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }));
+async function signIn() { // anonymes Konto: jeder darf nur seinen eigenen Eintrag ändern
+  if (token && Date.now() < tokenEnd) return;
+  if (rank.refresh) try {
+    const t = await renew(rank.refresh); return useToken(t.id_token, t.user_id, t.refresh_token, t.expires_in);
+  } catch (e) { if (!/TOKEN_EXPIRED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(e.message)) throw e; }
+  const t = await askOnline(accounts("signUp"), { returnSecureToken: true });
+  rank.sent = {}; rank.claimed = ""; rank.old = []; useToken(t.idToken, t.localId, t.refreshToken, t.expiresIn);
+}
+async function claimName() { // jeden Namen gibt es weltweit nur einmal, Groß und Klein zählt gleich
+  const { name } = rank; if (rank.claimed === name) return;
+  const taken = async () => { const d = await readDoc(namePath(name)); if (d && d.uid !== rank.uid) throw Object.assign(new Error("Name vergeben"), { taken: true }); };
+  await taken();
+  try { await writeDoc(namePath(name), { uid: rank.uid, name }); } catch (e) { await taken(); throw e; } // vielleicht war gerade jemand schneller
+  if (rank.claimed && rank.claimed.toLowerCase() !== name.toLowerCase()) rank.old.push(rank.claimed);
+  rank.old = rank.old.filter(n => n.toLowerCase() !== name.toLowerCase()); rank.claimed = name; saveRank();
+}
+async function freeName(name) { if ((await readDoc(namePath(name)))?.uid === rank.uid) await dropDoc(namePath(name)); }
+async function sendAll() { // "": alles steht online, sonst der Grund
+  try {
+    await signIn(); await claimName();
+    for (const board of BOARDS.filter(waitsToSend)) {
+      const there = await readDoc(entryPath(board)), { name } = rank; // vielleicht war man auf einem anderen Gerät schon weiter
+      if (worth(there) > worth(rank.top[board])) rank.top[board] = runOf(there);
+      const run = rank.top[board];
+      if (worth(there) !== worth(run) || there.name !== name) await writeDoc(entryPath(board), { name, ...run, rank: worth(run) });
+      rank.sent[board] = { worth: worth(run), name }; saveRank();
+    }
+    while (rank.old.length) { await freeName(rank.old[0]); rank.old.shift(); saveRank(); }
+    return "";
+  } catch (e) { console.info("Rangliste:", e.message); return e.taken ? "taken" : "error"; }
+}
+function sendScores() {
+  if (!ONLINE.project || !rank.name || !navigator.onLine) return Promise.resolve("off");
+  return sending || (sending = sendAll().finally(() => sending = null));
+}
+async function loadRanks(board) {
+  const rows = await askOnline(docs("rangliste/" + board) + ":runQuery", { structuredQuery: { from: [{ collectionId: "spieler" }], orderBy: [{ field: { fieldPath: "rank" }, direction: "DESCENDING" }], limit: RANK_ROWS } });
+  return rows.filter(r => r.document).map(({ document: d }) => { const e = unpacked(d); return { mine: d.name.split("/").pop() === rank.uid, name: cleanName(e.name) || "?", ...runOf(e) }; });
+}
+async function reportRun() { // nach dem Kampf: Platz in der Welt anzeigen
+  if (!ONLINE.project) return;
+  const run = runNo, board = boardOf(runLevel), say = text => { if (mode === "over" && run === runNo) $("info").textContent = $("info").textContent.replace(/[^.!]$/, "$&.") + " " + text; };
+  if (!fair) return say("Zählt nicht für die Weltrangliste, weil du erst später dazugekommen bist.");
+  if (topRun !== runNo) return;
+  if (!rank.name) return say("Mit einem Benutzernamen kommst du in die Weltrangliste.");
+  const trouble = await sendScores();
+  if (trouble === "taken") return say("Dein Benutzername ist schon vergeben. Wähl in der Rangliste einen anderen.");
+  if (trouble) return say(navigator.onLine ? "Das Senden hat nicht geklappt, das Spiel versucht es später nochmal." : "Wird gesendet, sobald du Internet hast.");
+  try { const place = (await loadRanks(board)).findIndex(r => r.mine) + 1; if (place) say(`Platz ${place} der Welt!`); } catch {}
+}
+function showName() { $("nameOpen").textContent = rank.name ? "Spieler: " + rank.name : "Benutzernamen wählen"; }
+function showRankInfo(text = $("rankNote").textContent) {
+  const board = boardOf(rankLevel, rankWay), t = rank.top[board];
+  $("rankOwn").textContent = t ? `Dein Rekord hier: Welle ${t.wave}, ${t.score.toLocaleString("de-DE")} Punkte.` + (ONLINE.project && rank.name && waitsToSend(board) ? " Noch nicht gesendet." : "") : "Hier hast du noch keinen Rekord.";
+  $("rankNote").textContent = text; $("rankDelete").hidden = !rank.name; $("rankMove").hidden = !ONLINE.project; showName();
+}
+async function showRanks(level = rankLevel, way = rankWay) {
+  rankLevel = level; rankWay = way; const ask = ++rankAsk, list = $("rankList"), say = text => { const li = document.createElement("li"); li.className = "note"; li.textContent = text; list.replaceChildren(li); };
+  for (const b of $("ranks").querySelectorAll(".rankTabs button")) { const on = b.dataset.pick === level || b.dataset.pick === way; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
+  showRankInfo();
+  if (!ONLINE.project) return say("Die Weltrangliste ist noch nicht eingerichtet.");
+  if (!navigator.onLine) return say("Du bist offline. Mit Internet siehst du hier die besten Spieler.");
+  say("Wird geladen …");
+  try {
+    if (await sendScores() === "taken") showRankInfo(`Den Namen ${rank.name} hat schon jemand. Wähl einen anderen, dann kommst du in die Liste.`);
+    const rows = await loadRanks(boardOf(level, way)); if (ask !== rankAsk) return;
+    if (!rows.length) say("Hier steht noch niemand. Hol dir Platz 1!");
+    else list.replaceChildren(...rows.map((r, i) => {
+      const li = document.createElement("li"); li.classList.toggle("mine", r.mine);
+      for (const text of [i + 1 + ".", r.name, HEROES[r.hero].name, r.score.toLocaleString("de-DE"), "Welle " + r.wave]) { const s = document.createElement("span"); s.textContent = text; li.append(s); }
+      return li;
+    }));
+    showRankInfo();
+  } catch (e) { console.info("Rangliste:", e.message); if (ask === rankAsk) say("Die Rangliste ist gerade nicht erreichbar. Versuch es später nochmal."); }
+}
+async function busy(work) { // solange etwas läuft, sind die Knöpfe gesperrt
+  const all = $("rankMe").querySelectorAll("button"); all.forEach(b => b.disabled = true);
+  try { await work(); } catch (e) { console.info("Rangliste:", e.message); showRankInfo("Das hat nicht geklappt. Prüf dein Internet und versuch es nochmal."); }
+  all.forEach(b => b.disabled = false);
+}
+const saveName = () => busy(async () => {
+  const name = cleanName($("rankName").value), before = rank.name;
+  if (name.length < 3) return showRankInfo("Der Name braucht 3 bis 12 Buchstaben oder Zahlen.");
+  $("rankName").value = name; await sending; rank.name = name;
+  if (await sendScores() === "taken") { rank.name = before; saveRank(); return showRankInfo(`Den Namen ${name} hat schon jemand. Probier einen anderen.`); }
+  saveRank(); shareName(); showRankInfo(rank.claimed === name ? `${name} gehört jetzt dir.` : "Name gespeichert."); await showRanks();
+});
+async function wipeOnline() { // eigene Einträge, Namen und das anonyme Konto löschen
+  await sending; if (!rank.uid) return;
+  await signIn();
+  for (const board of BOARDS) await dropDoc(entryPath(board));
+  for (const name of new Set([rank.claimed, ...rank.old].filter(Boolean))) await freeName(name);
+  await askOnline(accounts("delete"), { idToken: token });
+  Object.assign(rank, { claimed: "", old: [], sent: {}, uid: "", refresh: "" }); token = ""; saveRank();
+}
+const deleteRank = () => busy(async () => {
+  await wipeOnline(); rank.name = ""; saveRank(); shareName(); $("rankName").value = "";
+  showRankInfo("Dein Name und deine Einträge sind gelöscht. Ohne Namen wird nichts mehr gesendet."); await showRanks();
+});
+// Mit dem Konto-Code gehört derselbe Name auch auf einem anderen Gerät oder in der anderen Version zu einem
+const copyCode = () => busy(async () => {
+  if (await sendScores() || !rank.refresh) return showRankInfo("Speicher zuerst einen Benutzernamen, dann gibt es den Code.");
+  $("rankCode").value = rank.name + "~" + rank.refresh; $("rankCode").select();
+  try { await navigator.clipboard.writeText($("rankCode").value); showRankInfo("Code kopiert. Gib ihn niemandem, damit kann man unter deinem Namen spielen."); } catch { showRankInfo("Kopier den Code aus dem Feld. Gib ihn niemandem."); }
+});
+const useCode = () => busy(async () => {
+  const [, name, code] = /^([A-Za-z0-9_-]{3,12})~(\S{20,})$/.exec($("rankCode").value.trim()) || [];
+  if (!code) return showRankInfo("Das ist kein gültiger Konto-Code.");
+  let t; try { t = await renew(code); } catch (e) { if (e.status === 400) return showRankInfo("Dieser Konto-Code gilt nicht mehr."); throw e; }
+  if (t.user_id !== rank.uid) { await wipeOnline(); rank.sent = {}; rank.old = []; } // die Rekorde von hier bleiben und zählen ab jetzt für das andere Konto
+  useToken(t.id_token, t.user_id, t.refresh_token, t.expires_in); rank.name = rank.claimed = name;
+  for (const board of BOARDS) { const there = await readDoc(entryPath(board)); if (there) { rank.name = rank.claimed = cleanName(there.name); if (worth(there) > worth(rank.top[board])) rank.top[board] = runOf(there); } }
+  if ((await readDoc(namePath(rank.name)))?.uid !== rank.uid) rank.claimed = "";
+  saveRank(); shareName(); $("rankName").value = rank.name; $("rankCode").value = ""; showRankInfo(`Willkommen zurück, ${rank.name}!`); await showRanks();
+});
+function openRanks(open) {
+  $("ranks").hidden = !open; $(open ? "ranksBack" : "ranksOpen").focus({ preventScroll: true });
+  if (open) { $("rankName").value = rank.name; $("rankCode").value = ""; $("rankNote").textContent = "Alle sehen diesen Namen. Nimm einen Spitznamen, nicht deinen echten Namen."; showRanks(currentLevel(), WAY); } else rankAsk++;
+}
+function buildRanks() {
+  const tab = (row, pick, text, go) => { const b = document.createElement("button"); b.textContent = text; b.dataset.pick = pick; b.addEventListener("click", go); $(row).append(b); };
+  for (const way in WAYS) tab("rankWays", way, WAYS[way], () => showRanks(rankLevel, way));
+  for (const level in LEVELS) tab("rankLevels", level, LEVELS[level].name, () => showRanks(level));
+  $("ranksOpen").addEventListener("click", () => openRanks(true)); $("ranksBack").addEventListener("click", () => openRanks(false));
+  $("nameOpen").addEventListener("click", () => { openRanks(true); $("rankName").focus(); });
+  $("rankSave").addEventListener("click", saveName); $("rankDelete").addEventListener("click", deleteRank);
+  $("codeCopy").addEventListener("click", copyCode); $("codeUse").addEventListener("click", useCode);
+  addEventListener("online", () => { sendScores(); if (!$("ranks").hidden) showRanks(); });
+  showName(); sendScores();
+}
+const names = SEATS.map(() => ""); names[0] = rank.name; // Benutzername je Spielernummer, führt der Gastgeber
+function shareName() { // zeigt den eigenen Namen den anderen
+  if (role === "guest") return send({ k: "name", name: rank.name });
+  names[0] = players[0].name = rank.name;
+}
+const currentLevel = () => strength;
+
 function newPlayer(who, x, kind = kinds[who]) {
   const h = HEROES[kind];
   return {
-    who, color: h.color, gone: false, in: idleInput(), blade: "", kind, combo: 0, comboT: 0, fin: 0, // blade: "" oder das Schwert des Charakters; fin: 1 beim dritten Schlag der Folge
+    who, name: names[who] || "", color: h.color, gone: false, in: idleInput(), blade: "", kind, combo: 0, comboT: 0, fin: 0, // blade: "" oder das Schwert des Charakters; fin: 1 beim dritten Schlag der Folge
     x, y: FLOOR, vx: 0, vy: 0, w: 30, h: 54, face: 1, hp: h.hp,
     grounded: true, coyote: 0, buffer: 0, drop: 0,
     // Werte, die Items verändern
@@ -815,7 +1046,7 @@ function show(title, info, button) {
 }
 function start() {
   initAudio();
-  if (mode !== "pause") reset();
+  if (mode !== "pause") { reset(); runNo++; runLevel = strength; fair = true; }
   mode = "play"; overlay.hidden = $("invite").hidden = true; $("go").blur();
 }
 function pause() {
@@ -825,12 +1056,14 @@ function pause() {
 }
 function saveBest() { // nicht erst am Ende, sonst geht er verloren, wenn man das Spiel mittendrin schließt
   if (score > best) { best = score; try { localStorage.setItem("arena-koop-best", best); } catch {} }
+  if (role !== "guest") noteScore(); // beim Gast macht das guestRun
 }
 function gameOver() {
   mode = "over"; releaseTouch(); $("choice").hidden = true;
   saveBest(); const record = score > bestBefore;
   sound(300, 40, 0.8, "sawtooth", 0.08);
   show("Besiegt", `Welle ${wave}, ${score} Punkte. ` + (record ? "Neuer Rekord!" : `Rekord: ${best}`), "Nochmal kämpfen");
+  reportRun();
   showInvite();
 }
 
@@ -1172,6 +1405,7 @@ function codeUp(code) { keys.delete(code); if (uses("jump", code)) press("releas
 addEventListener("keydown", e => {
   if (waiting) return catchKey(e);
   if (!$("options").hidden) { if (e.code === "Escape") openOptions(false); return; }
+  if (!$("ranks").hidden) { if (e.code === "Escape") openRanks(false); else if (e.key === "Enter" && e.target.id === "rankName") { e.target.blur(); saveName(); } return; }
   if (e.target.id === "link") return;
   if (mode === "choose" && /^(Digit|Numpad)[123]$/.test(e.code)) return choose(offered[+e.code.slice(-1) - 1]);
   if (uses("pause", e.code) || e.code === "Escape") {
@@ -1275,10 +1509,10 @@ function aimAttack() {
 
 for (const type of ["contextmenu", "gesturestart", "dblclick"]) addEventListener(type, e => e.preventDefault());
 // iPhones vergrößern sonst trotz allem beim schnellen Tippen
-addEventListener("touchmove", e => { if (e.target.type !== "range") e.preventDefault(); }, { passive: false }); // Regler müssen sich ziehen lassen
+addEventListener("touchmove", e => { if (e.target.type !== "range" && !e.target.closest?.("#ranks")) e.preventDefault(); }, { passive: false }); // Regler müssen sich ziehen lassen
 addEventListener("blur", releaseTouch);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { saveBest(); releaseTouch(); if (role === "guest") send({ k: "in", in: idleInput(), c: counts }); if (role !== "guest" || present() < 3) askPause(); /* ab drei Spielern geht es ohne den Gast weiter */ audio?.suspend(); } else audio?.resume();
+  if (document.hidden) { saveBest(); sendScores(); releaseTouch(); if (role === "guest") send({ k: "in", in: idleInput(), c: counts }); if (role !== "guest" || present() < 3) askPause(); /* ab drei Spielern geht es ohne den Gast weiter */ audio?.suspend(); } else audio?.resume();
 });
 $("stop").addEventListener("click", askPause);
 $("mute").addEventListener("click", () => muted = !muted);
@@ -1290,20 +1524,22 @@ const lifeBar = q => { const [hp, most] = lifeOf(q); return `<span class="bar${h
 let hudKey = "";
 function updateHud() {
   if (!$("options").hidden && (mode === "play" || mode === "choose")) openOptions(false); // jemand anderes hat den Kampf gestartet
+  if (!$("ranks").hidden && (mode === "play" || mode === "choose")) openRanks(false);
   const showTouch = mode === "play" && touching, mates = players.filter(q => q.who !== me && !q.gone);
   if ($("touch").hidden === showTouch) $("touch").hidden = !showTouch;
+  if ($("nameOpen").hidden !== (mode !== "menu")) $("nameOpen").hidden = mode !== "menu";
   const picking = !overlay.hidden && (mode === "menu" || mode === "over") && !!(role || invited());
   if (picking) showHeroes();
   if ($("heroes").hidden === picking) { $("heroes").hidden = $("heroText").hidden = !picking; document.body.classList.toggle("picking", picking); }
   $("levels").hidden = !picking || !role; // erst, wenn klar ist, wer Gastgeber ist
   $("dash").style.setProperty("--ready", (1 - p.dashCd / p.dashCdMax).toFixed(2));
-  const key = [mode, p.hp, p.maxHp, ...mates.map(q => q.who + ":" + q.hp + "/" + q.maxHp), wave, score, muted, p.blade, JSON.stringify(p.items)].join();
+  const key = [mode, p.hp, p.maxHp, ...mates.map(q => q.who + ":" + q.name + q.hp + "/" + q.maxHp), wave, score, muted, p.blade, JSON.stringify(p.items)].join();
   if (key === hudKey) return; // nur bei Änderungen neu aufbauen
   hudKey = key;
   $("hud").hidden = mode === "menu";
   $("dash").classList.toggle("ice", p.blade === "ice");
   $("life").innerHTML = lifeBar(p);
-  $("mates").innerHTML = mates.map(q => `<div class="mate${q.hp > 0 ? "" : " down"}" style="--who:${HEROES[q.kind].color}"><b>${HEROES[q.kind].name}</b>${lifeBar(q)}</div>`).join("");
+  $("mates").innerHTML = mates.map(q => `<div class="mate${q.hp > 0 ? "" : " down"}" style="--who:${HEROES[q.kind].color}"><b>${cleanName(q.name) || HEROES[q.kind].name}</b>${lifeBar(q)}</div>`).join("");
   $("owned").innerHTML = ITEMS.filter(owns).map(item => `<span><img src="${item.image.src}" alt="${item.name}">${owns(item) > 1 ? "x" + (owns(item) | 0) : ""}</span>`).join("");
   $("points").textContent = `Welle ${wave || 1}, ${score} Punkte`;
   $("waves").style.display = muted ? "none" : "";
@@ -4543,7 +4779,10 @@ function draw() {
     g.globalAlpha = 1;
     if (p.atk > 0) drawSlash();
     drawGuard();
-    if (p.who !== me && present() > 1) drawLife(p, p.x - 24, p.y - 102, 48, 7);
+    if (p.who !== me && present() > 1) {
+      drawLife(p, p.x - 24, p.y - 102, 48, 7);
+      if (p.name) { g.save(); g.font = "bold 15px 'Trebuchet MS', sans-serif"; g.textAlign = "center"; label(p.name, p.x, p.y - 111); g.restore(); }
+    }
     if (p.who === me && !alone()) { const y = p.y - 96 + Math.sin(time * 5) * 3; poly("#24152b", p.x - 11, y - 9, p.x + 11, y - 9, p.x, y + 7); poly(p.color, p.x - 7, y - 7, p.x + 7, y - 7, p.x, y + 3); } // Pfeil über der eigenen Figur
   });
   drawFx();
@@ -4703,7 +4942,7 @@ function failed(type) {
   const text = TROUBLE[type] || "Die Verbindung klappt gerade nicht. Prüfe das Internet und versuch es noch mal.";
   quit(); lobby("Keine Verbindung", text, "Nochmal versuchen");
 }
-function quit() { role = ""; linked = false; me = 0; const old = peer; peer = conn = null; seats.fill(null); seatIds.fill(""); old?.destroy(); strength = myStrength; showLevels(); mode = "menu"; reset(); $("choice").hidden = true; $("invite").hidden = true; }
+function quit() { role = ""; linked = false; me = 0; const old = peer; peer = conn = null; guestWave = -1; names.fill("", 1); names[0] = rank.name; seats.fill(null); seatIds.fill(""); old?.destroy(); strength = myStrength; showLevels(); mode = "menu"; reset(); $("choice").hidden = true; $("invite").hidden = true; }
 function ready() {
   if (typeof Peer !== "undefined") return true;
   lobby("Keine Verbindung", "Die Verbindungstechnik konnte nicht geladen werden. Prüfe das Internet und lade die Seite neu.", "Nochmal versuchen");
@@ -4727,13 +4966,13 @@ function host() {
     if (!who) { c.send(encode({ k: "full" })); setTimeout(() => c.close(), 500); return; }
     const seat = seats[who] = { c, who, seen: null, heard: now() }, back = id && seatIds[who] === id && !choosing() && !usedBy(who).includes(players[who].kind); // seine Figur ist noch frei: weiter damit
     seatIds[who] = id || "?"; linked = true; events = [];
-    kinds[who] = back ? players[who].kind : freeHero(who, heroIndex(c.metadata?.hero));
+    names[who] = cleanName(c.metadata?.name); kinds[who] = back ? players[who].kind : freeHero(who, heroIndex(c.metadata?.hero));
     c.on("data", text => { if (seats[who] === seat) { seat.heard = now(); try { fromGuest(JSON.parse(text), seat); } catch (err) { console.warn("Nachricht verworfen", err); } } });
     c.on("close", () => { if (seats[who] === seat) guestLeft(who); });
     if (!back) picks[who] = null;
     if (!back) players[who] = newPlayer(who, clamp((active()[0] || players[0]).x + rand(-60, 60), LEFT + 30, RIGHT - 30));
-    Object.assign(players[who], { gone: false, in: idleInput() }); if (players[who].hp > 0) players[who].inv = 2;
-    if (mode !== "menu") { notice = 2; noticeText = "Ein Mitspieler ist da!"; }
+    Object.assign(players[who], { gone: false, in: idleInput(), name: names[who] }); if (players[who].hp > 0) players[who].inv = 2;
+    if (mode !== "menu") { notice = 2; noticeText = `${names[who] || "Ein Mitspieler"} ist da!`; }
     c.send(encode({ k: "seat", who })); showInvite(); sendState();
   }));
   mine.on("disconnected", () => setTimeout(() => { if (peer === mine && !mine.destroyed) mine.reconnect(); }, 2000));
@@ -4741,7 +4980,7 @@ function host() {
 }
 function guestLeft(who) {
   seats[who] = null; linked = seats.some(Boolean); players[who].gone = true;
-  if (mode === "play") { notice = 2.5; noticeText = "Ein Mitspieler ist weg"; if (!active().length) gameOver(); }
+  if (mode === "play") { notice = 2.5; noticeText = `${names[who] || "Ein Mitspieler"} ist weg`; if (!active().length) gameOver(); }
   settle(); showInvite();
 }
 function guestId() { // merkt sich diesen Tab, damit man nach dem Neuladen seine Figur wiederbekommt
@@ -4755,7 +4994,7 @@ function join(code) {
   let trouble; const giveUp = setTimeout(() => { if (peer === mine && !linked) failed(trouble); }, 45000);
   const knock = () => {
     if (peer !== mine || linked) return;
-    const c = conn = mine.connect(PREFIX + code, { reliable: true, serialization: "raw", metadata: { id: guestId(), hero: myHero } });
+    const c = conn = mine.connect(PREFIX + code, { reliable: true, serialization: "raw", metadata: { id: guestId(), hero: myHero, name: rank.name } });
     c.on("open", () => {
       if (peer !== mine) return;
       clearTimeout(giveUp); role = "guest"; linked = true; me = 1; buffer = []; clock = null; lastHeard = now();
@@ -4790,13 +5029,14 @@ function fromGuest(m, seat) {
   } else if (m.k === "go") { if (["menu", "pause", "over"].includes(mode)) start(); }
   else if (m.k === "pause") { pause(); sendState(); }
   else if (m.k === "hero") setHero(seat.who, m.i);
+  else if (m.k === "name") names[seat.who] = q.name = cleanName(m.name);
   else if (m.k === "pick") pick(seat.who, m.i);
 }
 // Um Daten zu sparen, geht nur über die Leitung, was vom Normalwert abweicht und was ein Gast zum Zeichnen braucht
 const INNER = ["vy", "stun", "who", "swap", "wall", "drop", "grounded", "volleys", "lit", "psnT", "psnBy", "drag", "stk", "cold", "gasT", "moonT", "licked", "drip", "shot", "cd", "to", "toY", "laid", "up", "count", "aimAt", "turn", "harm", "hop", "hopT", "dropY", "aimY"]; // innere Werte der Gegner
 const PRIVATE = ["guardT", "wardT", "gift", "drain", "leech", "surge", "combo", "comboT", "sq", "wasAir", "lag", "hit", "dashHit", "in", "who", "color", "coyote", "buffer", "drop", "dashX", "dashY", "dashBuffer", "atkCd", "atkBuffer", "airJumps", "maxAir", "speed", "dashDamage"];
 const slim = q => Object.fromEntries(Object.entries(q).filter(([k]) => !PRIVATE.includes(k)));
-const BLANK = { ...slim(newPlayer(0, 0, 0)), gone: true }; // bei allen Geräten gleich, egal wer welchen Charakter gewählt hat
+const BLANK = { ...slim(newPlayer(0, 0, 0)), name: "", gone: true }; // bei allen Geräten gleich, egal wer welchen Charakter gewählt hat
 function sendState() {
   if (role !== "host" || !linked) return;
   lastSent = now();
@@ -4810,13 +5050,26 @@ function sendState() {
 }
 
 // ----- Gast -----
+let guestWave = -1; // letzte gesehene Welle, -1: von diesem Kampf noch nichts gesehen
+function guestRun(m) { // zählt für die Weltrangliste nur, wenn man von Anfang an (bis Welle 5) dabei war oder nach dem Neuladen zurückkommt
+  if (m.mode === "menu" || (mode === "over" && m.mode === "play")) guestWave = -1;
+  if (m.mode === "menu" || (guestWave < 0 && m.mode === "over")) return;
+  const w = whole(m.wave);
+  if (guestWave < 0) {
+    runNo++; runLevel = strength; fair = w <= 5;
+    try { if (fair) sessionStorage.arenaRun = invited(); else fair = !!invited() && sessionStorage.arenaRun === invited(); } catch {}
+  }
+  if (w !== guestWave || m.mode !== mode) noteScore(w, whole(m.score));
+  guestWave = w;
+}
 function fromHost(m) {
   if (m.k === "full") { quit(); return lobby("Schon voll", "In dieser Arena kämpfen bereits fünf.", "Nochmal versuchen"); }
   if (m.k === "seat") { me = clamp(m.who | 0, 1, MAX - 1); reset(); return; }
   if (m.k !== "s") return;
   if (levelOf(m.level) !== strength) { strength = levelOf(m.level); showLevels(); }
-  m.players = SEATS.map(i => { const kind = heroIndex(m.players[i]?.kind); return { ...BLANK, ...m.players[i], kind, color: HEROES[kind].color }; });
-  if (m.mode === "menu" && mode === "menu") { players.forEach((q, i) => { const { gone, kind, color } = m.players[i]; Object.assign(q, { gone, kind, color }); }); if ($("info").textContent !== crew()) lobby("Verbunden", crew(), "Kampf starten"); }
+  m.players = SEATS.map(i => { const kind = heroIndex(m.players[i]?.kind); return { ...BLANK, ...m.players[i], kind, color: HEROES[kind].color, name: cleanName(m.players[i]?.name) }; });
+  guestRun(m);
+  if (m.mode === "menu" && mode === "menu") { players.forEach((q, i) => { const { gone, kind, color, name } = m.players[i]; Object.assign(q, { gone, kind, color, name }); }); if ($("info").textContent !== crew()) lobby("Verbunden", crew(), "Kampf starten"); }
   m.enemies = m.enemies.filter(e => TYPES[e.type]).map(e => ({ ...TYPES[e.type], ...e }));
   const gap = now() - m.T; // der kleinste Abstand ist die beste Schätzung, langsam nachführen
   clock = clock === null || gap < clock ? gap : clock + (gap - clock) * 0.02;
@@ -4827,6 +5080,7 @@ function fromHost(m) {
   }
   if (mode === m.mode) return;
   mode = m.mode;
+  if (mode === "over" && guestWave >= 0) reportRun();
   if (mode === "play") { overlay.hidden = true; $("choice").hidden = true; $("go").blur(); }
   if (mode === "choose") { overlay.hidden = true; Object.assign(players[me], m.players[me]); if (!m.picked[me]) openChoice(); }
 }
@@ -4878,7 +5132,7 @@ function frame(t) {
   draw();
   requestAnimationFrame(frame);
 }
-reset(); buildHeroes(); buildLevels(); buildOptions(); firstScreen();
+reset(); buildHeroes(); buildLevels(); buildOptions(); buildRanks(); firstScreen();
 if (location.hash === "#neu") { // kommt vom Knopf "Zu zweit spielen": Einladung sofort erstellen
   lobby("Dashkins", "Einladung wird erstellt ...", "Bitte warten", true);
   const since = now(), wait = setInterval(() => { if (typeof Peer !== "undefined" || now() - since > 10) { clearInterval(wait); host(); } }, 100);
