@@ -1617,7 +1617,7 @@ const TYPES = {
   alien:   { base: "walker", w: 40, h: 40, hp: 5, pts: 20, cost: 1, color: "#3fae6b" }, // verschwindet und taucht neben dir auf
   ufo:     { base: "flyer",  w: 56, h: 34, hp: 5, pts: 40, cost: 2, color: "#6b5fa8" }, // brennt einen Strahl nach unten
   crystal: { base: "brute",  w: 76, h: 86, hp: 18, pts: 100, cost: 4, color: "#7a4fd0" }, // schießt einen Fächer aus Kristallen
-  dragon:  { boss: true, name: "Feuerdrache", rageText: "Der Drache speit Lava!", bar: "#ff8a1f", w: 130, h: 120, hp: CFG.dragonHp, pts: 2500, cost: 0, color: "#a8281a", spark: "#ffb13c" },
+  dragon:  { boss: true, name: "Feuerdrache", rageText: "Der Drache weckt den Vulkan!", bar: "#ff8a1f", w: 130, h: 120, hp: CFG.dragonHp, pts: 2500, cost: 0, color: "#a8281a", spark: "#ffb13c" },
   kraken:  { boss: true, name: "Riesenkrake", rageText: "Der Krake peitscht das Meer auf!", bar: "#e36bb5", w: 130, h: 130, hp: CFG.krakenHp, pts: 3300, cost: 0, color: "#7a2f6b", spark: "#ffb8e0" },
   vampire: { boss: true, name: "Vampirgraf", rageText: "Der Graf hat Blutdurst!", bar: "#d8343f", w: 66, h: 128, hp: CFG.vampireHp, pts: 4200, cost: 0, color: "#3a1f3f", spark: "#ff6b7a" },
   titan:   { boss: true, name: "Dampftitan", rageText: "Der Titan überhitzt!", bar: "#d9a04a", w: 130, h: 150, hp: CFG.titanHp, pts: 5200, cost: 0, color: "#8a5a33", spark: "#ffe0a0" },
@@ -1875,8 +1875,9 @@ function witchSmoke(x, y, n) {
 function landFlask(s, dt) { // zerbricht auf Boden oder Plattform und hinterlässt eine Giftpfütze
   const f = s.vy > 0 && PLATFORMS.find(f => s.y - s.vy * dt <= f.y && s.y >= f.y && s.x > f.x && s.x < f.x + f.w);
   if (!f && s.y < FLOOR) return false;
-  const r = 60, x = f ? clamp(s.x, f.x + r, f.x + f.w - r) : clamp(s.x, LEFT + r, RIGHT - r), y = f ? f.y : FLOOR;
-  shots.push({ x, y, vx: 0, vy: 0, r, puddle: true, fixed: true, mine: false, life: 2.6, lava: s.lava, hard: s.hard, harm: s.harm });
+  const r = s.magma ? 46 : 60, x = f ? clamp(s.x, f.x + r, f.x + f.w - r) : clamp(s.x, LEFT + r, RIGHT - r), y = f ? f.y : FLOOR;
+  shots.push({ x, y, vx: 0, vy: 0, r, puddle: true, fixed: true, mine: false, life: s.magma ? 1.5 : 2.6, lava: s.lava, hard: s.hard, harm: s.harm });
+  if (s.magma) { kick(8); ring(s.x, y - 4, 80, "#ffb13c", 0.3, 0.4, 9); burst(s.x, y - 8, "#4a1a1c", 9, 420); sound(140, 45, 0.28, "sawtooth", 0.07); }
   burst(s.x, y - 6, s.lava ? "#ffb13c" : "#c8f58a", 16, 380); sound(1300, 260, 0.16, "triangle", 0.06); s.life = 0;
   return true;
 }
@@ -1988,8 +1989,45 @@ function laneRun(e, dt, speed) { // fliegt an den Rand, die Linie zeigt die Bahn
 function startRun(e, lane) { e.face = p.x < W / 2 ? -1 : 1; e.lane = lane; e.t = 1; e.volleys = e.rage ? 2 : 1; sound(500, 160, 0.6, "sawtooth", 0.06); }
 
 // ---------- Boss: Feuerdrache ----------
+// Magmabrocken aus dem Vulkan: der Kreis am Boden zeigt, wo er einschlägt
+const MAGMA = { flask: true, lava: true, magma: true, goo: "#ffb13c" }, MAGMA_WAIT = 0.75;
+const landY = x => Math.min(FLOOR, ...PLATFORMS.filter(f => x > f.x && x < f.x + f.w).map(f => f.y)); // oberste Fläche an dieser Stelle
+function magmaRain(e) { // jeder Schub zielt abwechselnd auf die Spieler und irgendwo in ihre Nähe
+  const aimed = e.volleys % 2 === 0;
+  for (const q of active()) {
+    const x = clamp(aimed ? q.x + q.vx * 0.35 + rand(-45, 45) : q.x + (Math.random() < 0.5 ? -1 : 1) * rand(170, 520), LEFT + 34, RIGHT - 34);
+    if (shots.some(s => s.magma && s.wait > 0.3 && Math.abs(s.x - x) < 70) || shots.filter(s => s.magma && s.wait > 0 && Math.abs(s.x - x) < 420).length > 2) continue; // nie zwei auf dieselbe Stelle, und auch bei vielen Spielern bleibt Platz zum Ausweichen
+    shots.push({ x, y: -50, vx: 0, vy: 380, r: 20, mine: false, wait: MAGMA_WAIT, warn: MAGMA_WAIT, life: 4, fall: 1500, ...MAGMA });
+  }
+  kick(5); sound(110, 42, 0.32, "sawtooth", 0.07); sound(700, 160, 0.18, "triangle", 0.04);
+}
+function drawMagma(s) {
+  const y = landY(s.x), k = s.wait > 0 ? 1 - s.wait / s.warn : 1, puls = 0.75 + 0.25 * Math.sin(time * 26);
+  g.fillStyle = `rgba(255,110,30,${0.1 + 0.3 * k})`; g.beginPath(); g.ellipse(s.x, y + 1, 46, 11, 0, 0, 7); g.fill();
+  g.fillStyle = `rgba(255,214,110,${0.75 * puls})`; g.beginPath(); g.ellipse(s.x, y + 1, 46 * k, 11 * k, 0, 0, 7); g.fill();
+  g.strokeStyle = "#b8281a"; g.lineWidth = 4; g.beginPath(); g.ellipse(s.x, y + 1, 46, 11, 0, 0, 7); g.stroke();
+  if (s.wait > 0) return;
+  const f = Math.sin(time * 40 + s.x) * 9; g.save(); g.translate(s.x, s.y);
+  poly("#e8542a", -21, -4, -12, -52 - f, 0, -96 + f, 13, -48 + f, 21, -4); poly("#ffc23c", -13, -4, -5, -44 + f, 2, -66 - f, 9, -36, 13, -4); // Feuerschweif
+  g.rotate(time * 5 + s.x);
+  poly("#ff8a1f", -26, -7, -13, -25, 8, -25, 26, -9, 23, 13, 6, 26, -17, 21); poly("#4a1a1c", -21, -6, -11, -20, 7, -20, 21, -7, 18, 11, 5, 21, -14, 17);
+  line("#ffb13c", 4, -13, -8, -3, 0, -7, 13); line("#ffe27a", 3.5, 3, -14, 5, -3, 15, 3); g.restore();
+}
+function drawEruption() { // der Vulkan im Hintergrund bricht aus, in Bildkoordinaten
+  const k = watch.lava; if (k <= 0) return;
+  for (let c = 0; c * VW < W; c++) {
+    const x = copyX(c, 622) - Math.round(cam), y = 218; if (x < -260 || x > VW + 260) continue;
+    const glow = g.createRadialGradient(x, y, 10, x, y, 230); glow.addColorStop(0, `rgba(255,190,80,${0.75 * k})`); glow.addColorStop(1, "rgba(255,120,40,0)"); g.fillStyle = glow; g.fillRect(x - 230, y - 218, 460, 420);
+    for (const [color, w, h] of [["#e0562a", 54, 190], ["#ff8a2e", 38, 160], ["#ffe08a", 20, 118]]) { const f = Math.sin(time * 23 + w) * 12, t = (h + f) * k; poly(color, x - w, y + 6, x - w * 0.5, y - t * 0.55, x - w * 0.62, y - t * 0.85, x - w * 0.12, y - t * 0.7, x + f * 0.3, y - t, x + w * 0.2, y - t * 0.68, x + w * 0.66, y - t * 0.9, x + w * 0.5, y - t * 0.5, x + w, y + 6); }
+    for (let i = 0; i < 11; i++) { // Brocken fliegen nach oben aus dem Bild
+      const t = (time * 1.15 + i / 11) % 1, side = Math.sin(i * 2.7) * 210, bx = x + side * t, by = y - 300 * t * (1.25 - 0.25 * t), r = (6 + i % 3 * 3) * k;
+      line(`rgba(255,150,50,${0.6 * k})`, r, bx - side * 0.05, by + 22, bx, by); dot("#ff8a1f", bx, by, r + 3); dot("#4a1a1c", bx, by, r);
+    }
+  }
+}
 function updateDragon(e, dt) {
   bossCommon(e, dt);
+  if (e.rage && !e.woke) { e.woke = true; e.step = 0; } // sobald er tobt, weckt er als Erstes den Vulkan
   if (e.state === "aim" || e.state === "run") {
     if (e.state === "run" && e.rage && (e.drip = (e.drip || 0) - dt) <= 0) { e.drip = 0.34; shots.push({ x: e.x, y: e.y - 40, vx: 0, vy: 0, r: 12, mine: false, life: 4, fall: 1300, ...LAVA }); }
     return laneRun(e, dt, e.rage ? 1000 : 860);
@@ -2002,11 +2040,13 @@ function updateDragon(e, dt) {
   if (e.state === "enter" || rest) { e.state = "move"; e.t = 0.9; }
   else if (e.state === "move") {
     // Ablauf: Feueratem, Lavabomben, Sturzflug am Boden, dann erschöpft
-    const next = plan(e, ["breath", "bombs", "aim", "rest"], 3);
+    const next = plan(e, e.rage ? ["eruption", "breath", "bombs", "aim", "rest"] : ["breath", "bombs", "aim", "rest"], 3);
     if (next === "rest") return;
     if (next === "aim") return startRun(e, FLOOR - 6);
+    if (next === "eruption") { e.t = 0.9; e.volleys = 9; kick(18, 0.05); ring(mx, my, 260, "#ffb13c", 0.6, 0.2, 14); sound(70, 260, 0.9, "sawtooth", 0.1); sound(48, 30, 1.6, "square", 0.07); return; }
     e.t = 0.7; e.volleys = next === "breath" ? (e.rage ? 15 : 11) : e.rage ? 6 : 4; e.count = e.volleys; e.turn = Math.random() < 0.5 ? 1 : -1; e.aimAt = angleTo(mx, my);
     sound(120, 480, 0.65, "sawtooth", 0.07);
+  } else if (e.state === "eruption") { magmaRain(e); follow(e, 0.32, 2); // Magma regnet herab
   } else if (e.state === "breath") { // der Feuerstrahl schwenkt über den Spieler
     const k = 1 - e.volleys / e.count - 0.45;
     orb(mx, my, e.aimAt + k * 1.3 * e.turn, 520, "fire", { r: 12, life: 3 }); if (e.volleys % 4 === 0) fireSwing(); follow(e, 0.075, 1.3);
@@ -2242,6 +2282,7 @@ function touchesPlayer(s) {
   const dx = p.x - s.x, dy = p.y - 27 - s.y;
   if (s.boom || s.hole) return Math.hypot(dx, dy) < s.r + 10;
   if (s.ray) return dx * Math.cos(s.ang) + dy * Math.sin(s.ang) > 0 && Math.abs(dy * Math.cos(s.ang) - dx * Math.sin(s.ang)) < 26;
+  if (s.magma) return Math.abs(dx) < p.w / 2 + 14 && Math.abs(dy) < p.h / 2 + 14;
   return Math.abs(dx) < p.w / 2 + 4 && Math.abs(dy) < p.h / 2 + 4;
 }
 function hurtEnemy(e, dmg, ang, force, soft) { // soft: Gift (oder eine eigene Farbe), ohne Rückstoß und Wackeln
@@ -2748,7 +2789,7 @@ function update(dt) {
       if (s.life > 0 && p.dash <= 0 && p.inv <= 0 && touchesPlayer(s)) { hurtPlayer(s.x, s.hard ? CFG.bossHit : Math.round(CFG.hit * (s.harm || 1))); if (!s.fixed) s.life = 0; }
     });
     if (s.stay) { s.x = clamp(s.x, LEFT, RIGHT); s.y = clamp(s.y, 0, FLOOR); }
-    if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < 0) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) { const cold = s.ice || s.snow; burst(s.x, s.y, s.goo || ORBS[s.orb]?.[1] || (cold ? "#d8f6ff" : "#ff8a3c"), cold ? 9 : 5, cold ? 240 : 150); } s.life = 0; }
+    if (s.x < LEFT || s.x > RIGHT || s.y > FLOOR || s.y < (s.magma ? -120 : 0)) { if (s.life > 0 && s.blast) blast(s.x, s.y, 140, s.blast, RUNE.colors[1]); if (s.life > 0) { const cold = s.ice || s.snow; burst(s.x, s.y, s.goo || ORBS[s.orb]?.[1] || (cold ? "#d8f6ff" : "#ff8a3c"), cold ? 9 : 5, cold ? 240 : 150); } s.life = 0; }
   }
   shots = shots.filter(s => s.life > 0);
   enemies = enemies.filter(e => e.hp > 0);
@@ -3529,7 +3570,7 @@ const LOOKOUT = {
   },
 };
 const stage = document.createElement("canvas"); stage.width = 960; stage.height = 820; // hier entsteht der Boss, bevor er mit Dunst in die Kulisse kommt
-const watch = { map: null, out: false, leave: 0, age: 0, copy: 0, show: 1, hp: 0, hype: 0 };
+const watch = { map: null, out: false, leave: 0, age: 0, lava: 0, copy: 0, show: 1, hp: 0, hype: 0 };
 const copyX = (k, x) => k % 2 ? (k + 1) * VW - x : k * VW + x; // die Kulisse wiederholt sich gespiegelt
 function watchSpot() { // Füße in Arenakoordinaten, Größe, Blickrichtung
   const l = LOOKOUT[MAP.boss], q = players[me]; if (l.fly) { const [x, y, s, face] = l.fly(); return [x + cam, y, s, face]; }
@@ -3543,6 +3584,7 @@ function updateWatch(dt) {
     for (let i = 0; i < 26; i++) { const life = rand(0.4, 0.9); parts.push({ x: x + rand(-50, 50) * size, y: y - rand(10, 130) * size, vx: rand(-220, 220), vy: rand(-260, 60), life, max: life, r: rand(3, 7), color: i % 2 ? color : "#ffffff" }); }
   }
   if (enemies.some(e => e.boss)) watch.out = true;
+  watch.lava = approach(watch.lava, enemies.some(e => e.state === "eruption") ? 1 : 0, dt * 1.8);
   if (s) { watch.age += dt; if (Math.abs(watch.age - 2 + s.t) > 0.12) watch.age = 2 - s.t; } // läuft auch beim Gast flüssig
   watch.leave = s ? clamp(watch.age / 2, 0.001, 1) : 0;
   watch.hype = q.hp < watch.hp && q.hp > 0 && q.maxHp === watch.max && mode === "play" ? 1.4 : Math.max(0, watch.hype - dt); watch.hp = q.hp; watch.max = q.maxHp;
@@ -3565,7 +3607,7 @@ function paintWatch(x, y, size, face, haze, leaving, n = wave % CFG.bossEvery) {
   g = main; g.drawImage(stage, x + e.dx - ox, y + e.dy - oy - (watch.hype && !l.fly && !leaving && type !== "frost" ? Math.abs(Math.sin(time * 13)) * 6 : 0));
 }
 function drawWatch(back) { // solange er zuschaut
-  const l = LOOKOUT[MAP.boss], left = Math.round(cam); if (watch.out) return;
+  const l = LOOKOUT[MAP.boss], left = Math.round(cam); if (!back) drawEruption(); if (watch.out) return;
   if (back === !!l.back) { const [x, y, s, face] = watchSpot(); g.save(); g.globalAlpha = l.fly ? 1 : watch.show; paintWatch(x - left, y, s, face, l.haze[1], false); g.restore(); }
   if (!back && l.front) { g.save(); g.globalAlpha = l.back ? watch.show : 1; g.translate((watch.copy + watch.copy % 2) * VW - left, 0); if (watch.copy % 2) g.scale(-1, 1); l.front(g, true); g.restore(); }
 }
@@ -4065,7 +4107,7 @@ function bossSpot(e, w, shaking) { // Warnlinie der Flugbahn, dann Ursprung an d
 }
 function stars(e, y) { if (e.state === "rest" && !e.look) for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; dot("#ffe27a", e.x + e.face * 8 + Math.cos(a) * 36, e.y - y + Math.sin(a) * 9, 4.5); } } // Sternchen: jetzt ist er erschöpft
 function drawDragon(e) {
-  const hit = e.flash > 0, c = col => hit ? "#ffffff" : col, st = e.state, rest = st === "rest", run = st === "run", cast = st === "breath" || st === "bombs";
+  const hit = e.flash > 0, c = col => hit ? "#ffffff" : col, st = e.state, rest = st === "rest", run = st === "run", cast = st === "breath" || st === "bombs" || st === "eruption";
   const main = c(e.color), light = c("#e0562a"), belly = c("#ffc46b"), dark = c("#4a1220"), wing = c("#7a1f2b"), horn = c("#f6ead0");
   const f = rest ? 34 : run ? -26 + Math.sin(time * 30) * 5 : Math.sin(e.phase * 5) * 30;
   bossSpot(e, 70, cast); if (run) g.rotate(0.08); else if (rest) g.translate(0, 6);
@@ -4507,8 +4549,9 @@ function draw() {
   drawFx();
   for (const s of shots) {
     if (s.cloud) continue;
-    if (drawNewShot(s)) continue;
+    if (!s.magma && drawNewShot(s)) continue;
     if (s.strike) { drawStrike(s); continue; }
+    if (s.magma) { drawMagma(s); continue; }
     if (s.meteor) { drawMeteor(s); continue; }
     if (s.flask) { drawFlask(s); continue; }
     if (s.puddle) { drawPuddle(s); continue; }
