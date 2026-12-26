@@ -2669,6 +2669,7 @@ function camGoal() { // die Kamera folgt der eigenen Figur; wer am Boden liegt, 
 function cosmetics(dt) { // läuft auch beim Gast
   time += dt;
   cam += (camGoal() - cam) * (1 - Math.exp(-dt * 9));
+  updateWatch(dt);
   shake = Math.max(0, shake - 45 * dt); fade = Math.max(0, fade - dt * 1.1);
   for (const q of parts) { q.life -= dt; q.vy += (q.g ?? 700) * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
   for (const e of enemies) if (e.psn > 0 && Math.random() < dt * 14) wisp(e.x + rand(-e.w / 2, e.w / 2), e.y - rand(0, e.h), rand(-15, 15), rand(-90, -30), SPARKS.poison[Math.floor(rand(0, 3))], rand(0.4, 0.8), { grow: rand(4, 9) });
@@ -3039,7 +3040,7 @@ const MAPS = [
 function sheet(w, paint) { const c = document.createElement("canvas"); c.width = w; c.height = H; paint(c.getContext("2d")); return c; }
 function buildMap(m) { // baut die Karte in der aktuellen Breite W
   if (m.width === W) return;
-  m.skyline ??= sheet(VW, m.sky); m.scene ??= sheet(VW, m.paint); // erst malen, wenn die Karte dran ist
+  m.skyline ??= sheet(VW, m.sky); m.scene ??= sheet(VW, b => { m.paint(b); const l = LOOKOUT[m.boss]; l.seat?.(b); l.front?.(b, false); }); // erst malen, wenn die Karte dran ist
   m.width = W; m.list = [...m.platforms];
   // Weiter rechts wiederholt sich das Muster aus Seiten- und Mittelplattform
   for (let k = 1; k * m.period < W; k++) for (const f of [m.platforms[2], m.platforms[0]]) {
@@ -3048,9 +3049,11 @@ function buildMap(m) { // baut die Karte in der aktuellen Breite W
   }
   m.canvas = sheet(W, b => {
   for (let k = 0; k * VW < W; k++) { b.save(); b.translate((k + k % 2) * VW, 0); if (k % 2) b.scale(-1, 1); b.drawImage(m.scene, 0, 0); b.restore(); }
-  const box = (color, x, y, w, h, r) => { b.fillStyle = color; b.beginPath(); b.roundRect(x, y, w, h, r); b.fill(); };
   const haze = b.createLinearGradient(0, FLOOR - 300, 0, FLOOR); haze.addColorStop(0, m.dust + "00"); haze.addColorStop(1, m.dust + "66"); // weicher Dunst trennt Kulisse und Arena
   b.fillStyle = haze; b.fillRect(0, FLOOR - 300, W, 300);
+  });
+  m.front = sheet(W, b => { // Boden, Mauern und Plattformen liegen vor dem Boss, der im Hintergrund zuschaut
+  const box = (color, x, y, w, h, r) => { b.fillStyle = color; b.beginPath(); b.roundRect(x, y, w, h, r); b.fill(); };
   const crust = (x, y, w, step) => { // weicher Belag, der über die Kante läuft
     b.fillStyle = m.top; b.beginPath(); b.roundRect(x, y, w, 9, 5); b.fill();
     for (let i = 0, at = x + 12; at < x + w - 14; at += step + (i * 13 % 17), i++) { const r = 7 + (i * 7 % 5); b.beginPath(); b.ellipse(at, y + 6, r * 1.35, r * 0.95, 0, 0, 7); b.fill(); }
@@ -3316,7 +3319,7 @@ function drawFrost(e) {
   g.translate(rest ? -8 : 0, rest ? -12 : 0);
   // Schwebende Hände, beim Eisregen gehoben
   const bob = Math.sin(e.phase * 3) * 6, up = e.state === "rain" ? -75 : 0, low = rest ? 38 : 0;
-  for (const side of [-1, 1]) {
+  for (const side of e.hang ? [] : [-1, 1]) {
     const x = side * 80, y = -58 + bob * side + up + low;
     if (cast && (side > 0 || e.state === "rain")) { g.fillStyle = "rgba(216,246,255,.7)"; g.beginPath(); g.arc(x, y, 32 + Math.sin(time * 30) * 5, 0, 7); g.fill(); }
     poly(dark, x - 18, y, x - 8, y - 18, x + 12, y - 15, x + 19, y + 3, x + 4, y + 19, x - 13, y + 14);
@@ -3417,6 +3420,158 @@ function drawWitch(e) {
   g.restore();
   if (rest) for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(e.x + e.face * 8 + Math.cos(a) * 34, e.y - 158 + Math.sin(a) * 9, 4.5, 0, 7); g.fill(); } // Sternchen
 }
+// ---------- Der Boss ist schon vor seinem Kampf zu sehen ----------
+// Jeder hat einen Platz in der Kulisse seiner Karte. at: Füße im Bild, s: Größe, haze: Dunst der Entfernung, back: hinter der Kulisse statt davor
+// seat: sein Platz, fest in die Kulisse gemalt. front: was davon vor ihm liegt (live: bewegte Teile). pose: was er gerade tut. n: Welle auf dieser Karte, hype: er freut sich gerade
+const every = (pause, len) => time % pause < len; // alle pause Sekunden für len Sekunden
+const LOOKOUT = {
+  gladiator: { // steht in der Ehrenloge und feuert an, wenn du getroffen wirst
+    at: [955, 392], s: 0.64, haze: ["#eba873", 0.2],
+    seat(b) {
+      const shape = shapeOn(b); b.fillStyle = "#7c2b33"; b.fillRect(884, 282, 142, 112); b.fillStyle = "#97383c"; for (let x = 896; x < 1020; x += 28) b.fillRect(x, 282, 12, 112);
+      for (const x of [878, 1018]) { b.fillStyle = "#ffe3b0"; b.fillRect(x, 280, 14, 116); b.fillStyle = "#d99f5e"; b.fillRect(x + 9, 280, 5, 116); b.fillStyle = "#f2c14e"; b.fillRect(x - 4, 282, 22, 8); }
+      for (let i = 0; i < 8; i++) { const x = 866 + i * 22.3; shape(i % 2 ? "#ffe3b0" : "#c23b3f", 955 + (x - 955) * 0.82, 246, 955 + (x + 22.3 - 955) * 0.82, 246, x + 22.3, 282, x, 282); b.beginPath(); b.arc(x + 11.1, 282, 11.1, 0, Math.PI); b.fill(); }
+      shape("#f2c14e", 948, 246, 955, 226, 962, 246);
+    },
+    front(b) {
+      const shape = shapeOn(b); b.fillStyle = "#ffe3b0"; b.fillRect(868, 364, 174, 9); b.fillRect(868, 398, 174, 9); b.fillStyle = "#e9b27c"; b.fillRect(874, 373, 162, 25); b.fillStyle = "#ffe3b0"; for (let x = 880; x < 1034; x += 16) b.fillRect(x, 373, 8, 25);
+      shape("#b3202c", 924, 366, 986, 366, 986, 436, 955, 424, 924, 436); shape("#f2c14e", 924, 366, 986, 366, 986, 373, 924, 373); blobOn(b)("#f2c14e", 955, 396, 11); blobOn(b)("#b3202c", 955, 396, 6);
+    },
+    pose(e, n, hype) { if (hype) e.state = "leap"; },
+  },
+  frost: { // hängt als riesiger Eiszapfen an der Decke, erst schläft er
+    at: [398, 318], s: 1.1, haze: ["#a9c4ee", 0.16],
+    seat(b) {
+      const shape = shapeOn(b);
+      for (const [dy, color, shift] of [[12, "#8fabdd", 9], [0, "#c3d7f7", 0]]) for (let i = 0; i < 30; i++) { const x = i * 45 - 20 + shift, l = 34 + (i * 37 % 46) + dy; shape(color, x - 6, 0, x + 51, 0, x + 40, 17, x + 22, l, x + 6, 17); }
+      b.fillStyle = "#e6f1ff"; b.fillRect(0, 0, VW, 9);
+      shape("#8fabdd", 250, 0, 546, 0, 508, 60, 494, 140, 302, 140, 288, 60); shape("#c3d7f7", 250, 0, 440, 0, 420, 70, 408, 140, 302, 140, 288, 60); shape("#e6f1ff", 290, 0, 346, 0, 350, 128, 322, 84);
+      for (const [x, l] of [[272, 128], [524, 140], [556, 84], [240, 82]]) { shape("#c3d7f7", x - 14, 0, x + 14, 0, x, l); shape("#8fabdd", x + 2, 0, x + 14, 0, x, l); }
+    },
+    pose(e, n, hype) { e.hang = true; e.face = 1; e.state = n > 4 || hype ? "move" : "rest"; e.rage = n > 7 || !!hype; if (n > 6) e.lean = Math.sin(time * 34) * (every(4, 0.5) ? 0.02 : 0); },
+    under() { poly("#7f9fd6", -87, -166, 87, -166, 80, -96, 52, -20, 26, 50, 6, 122, -16, 52, -46, -20, -80, -96); poly("#b4cbf2", -87, -166, 6, -166, 2, 20, 6, 122, -16, 52, -46, -20, -80, -96); },
+    over(e, n) { // Eishülle, bekommt vor dem Kampf Risse
+      poly("rgba(214,238,255,.3)", -87, -166, 87, -166, 80, -96, 52, -20, 26, 50, 6, 122, -16, 52, -46, -20, -80, -96);
+      poly("rgba(255,255,255,.55)", -74, -166, -58, -166, -56, -100, -32, -30, -6, 54, -38, -26, -68, -98);
+      if (n > 2) line("#ffffff", 2.5, 40, -150, 30, -128, 42, -112, 32, -94); if (n > 5) line("#ffffff", 2.5, -60, -100, -40, -88, -44, -68, -26, -52); if (n > 7) line("#ffffff", 3, 30, -60, 12, -44, 18, -22, 4, -4);
+      const t = time * 0.7 % 1; if (t < 0.9) dot("#e6fbff", 6, 124 + t * t * 190, 3, 5); // Tropfen
+    },
+  },
+  pharaoh: { // steht im Tor seiner Pyramide
+    at: [690, 473], s: 0.6, haze: ["#c18d4c", 0.14],
+    seat(b) {
+      const shape = shapeOn(b); shape("#8a5a30", 614, 480, 624, 316, 756, 316, 766, 480); shape("#d9a75c", 620, 480, 629, 322, 751, 322, 760, 480);
+      b.fillStyle = "#3a2030"; b.fillRect(638, 336, 104, 144); const glow = b.createRadialGradient(690, 410, 8, 690, 410, 88); glow.addColorStop(0, "rgba(255,190,90,.75)"); glow.addColorStop(1, "rgba(255,190,90,0)"); b.fillStyle = glow; b.fillRect(638, 336, 104, 144);
+      b.fillStyle = "#f2b632"; b.fillRect(610, 306, 160, 13); b.fillStyle = "#1d4f9c"; for (let x = 618; x < 764; x += 17) b.fillRect(x, 309, 9, 7);
+      shape("#f2b632", 690, 296, 742, 282, 736, 296, 704, 306, 676, 306, 644, 296, 638, 282); blobOn(b)("#d8343f", 690, 294, 9);
+      for (const x of [628, 752]) { b.fillStyle = "#5f3620"; b.fillRect(x - 3, 392, 6, 34); shape("#f2b632", x - 9, 384, x + 9, 384, x + 5, 396, x - 5, 396); }
+    },
+    front(b, live) { if (live) for (const x of [628, 752]) for (const [color, k] of [["#ff7a2e", 1], ["#ffd75e", 0.6]]) { const f = Math.sin(time * 13 + x) * 3; shapeOn(b)(color, x - 8 * k, 385, x - 6 * k, 374, x + f, 385 - (27 + f) * k, x + 7 * k, 373, x + 8 * k, 385); } },
+    pose(e, n, hype) { if (hype || (n > 5 && every(8, 1.4))) e.state = "summon"; },
+  },
+  witch: { // zieht auf dem Besen ihre Kreise vor der Sonne
+    fly: () => { const a = time * 0.33; return [660 + Math.cos(a) * 420, 212 + Math.sin(a * 2.3) * 34, 0.57 + Math.sin(a) * 0.09, Math.sin(a) > 0 ? -1 : 1]; },
+    s: 0.64, haze: ["#a9c79c", 0.34],
+    pose(e) { e.vx = 260; },
+  },
+  dragon: { // sitzt auf dem Vulkan und spuckt ab und zu Feuer
+    at: [612, 226], s: 0.8, haze: ["#d98a7c", 0.2],
+    front(b) { const shape = shapeOn(b); shape("#9a5560", 548, 226, 560, 211, 578, 219, 598, 212, 616, 221, 598, 232, 566, 236); shape("#7f4252", 640, 222, 662, 211, 686, 214, 698, 228, 668, 234); },
+    pose(e, n, hype) { e.phase = time * 0.45; if (hype || every(7, 1.3)) { e.state = "breath"; e.fire = true; } },
+    over(e) { if (e.fire) for (let i = 0; i < 9; i++) { const t = (time * 1.9 + i / 9) % 1; dot(["#ff8a2e", "#ffd75e", "#e0562a"][i % 3], e.face * (106 + t * 92), -106 - t * 46 + Math.sin(i * 5 + time * 9) * 9 * t, (6 + 17 * t) * (1 - t * t)); } },
+  },
+  kraken: { // riesig, lauert hinter dem Tempel und hält sich am Dach fest
+    at: [662, 344], s: 1.62, haze: ["#4aa3bd", 0.42], back: true,
+    pose(e, n, hype) { e.phase = time * 0.5; e.rage = !!hype; e.dy = Math.sin(time * 0.6) * 9 - (hype ? 12 : 0); },
+    front(b, live) {
+      if (!live) return; b.lineCap = "round";
+      [[478, 280, -1], [548, 260, 1], [776, 260, -1], [846, 280, 1]].forEach(([x, y, d], i) => {
+        const w = Math.sin(time * 1.3 + i * 1.7) * 9, l = 62 + i % 2 * 26;
+        for (const [color, wide] of [["#4a4a78", 23], ["#7b5e96", 16]]) { b.strokeStyle = color; b.lineWidth = wide; b.beginPath(); b.moveTo(x, y); b.quadraticCurveTo(x + d * 6, y + l * 0.6, x + d * 12 + w, y + l); b.stroke(); b.lineWidth = wide * 0.62; b.beginPath(); b.moveTo(x + d * 12 + w, y + l); b.quadraticCurveTo(x + d * 16 + w, y + l + 26, x + d * 38 + w * 1.4, y + l + 12); b.stroke(); }
+        for (let j = 1; j < 4; j++) blobOn(b)("#c9a6d0", x + d * 3 * j + w * j / 4, y + l * j / 4, 4.4 - j * 0.5);
+      });
+    },
+  },
+  vampire: { // blickt vom Balkon des höchsten Turms, Fledermäuse kreisen um ihn
+    at: [637, 337], s: 0.6, haze: ["#8a6fae", 0.1],
+    seat(b) {
+      b.fillStyle = "#4f4076"; b.beginPath(); b.arc(637, 272, 39, Math.PI, 0); b.lineTo(676, 338); b.lineTo(598, 338); b.fill();
+      b.fillStyle = "#ffe08a"; b.beginPath(); b.arc(637, 272, 33, Math.PI, 0); b.lineTo(670, 338); b.lineTo(604, 338); b.fill(); b.fillStyle = "#d8343f"; b.beginPath(); b.moveTo(604, 262); b.quadraticCurveTo(622, 300, 606, 338); b.lineTo(604, 338); b.moveTo(670, 262); b.quadraticCurveTo(652, 300, 668, 338); b.lineTo(670, 338); b.fill();
+    },
+    front(b, live) {
+      const shape = shapeOn(b); shape("#5f4f88", 586, 338, 688, 338, 672, 358, 602, 358); b.fillStyle = "#c4b4dc"; b.fillRect(582, 334, 110, 7); b.fillRect(584, 314, 106, 5); for (let x = 588; x < 690; x += 14) b.fillRect(x, 318, 5, 17);
+      if (live) for (let i = 0; i < 5; i++) { const a = time * (0.7 + i * 0.07) + i * 1.3, x = 637 + Math.cos(a) * (92 + i * 17), y = 238 + Math.sin(a * 1.6) * 44, f = Math.sin(time * 15 + i) * 7, s = 1 + 0.25 * Math.sin(a); b.save(); b.translate(x, y); b.scale(s, s); shape("#3a2a55", 0, 5, -5, -2, -12, -6 - f, -21, -f, -12, 2, 0, 9, 12, 2, 21, -f, 12, -6 - f, 5, -2); blobOn(b)("#3a2a55", 0, 0, 5, 6); b.restore(); }
+    },
+    pose(e, n, hype) { if (hype || every(9, 1.8)) e.state = "bats"; },
+  },
+  titan: { // wird noch gebaut: hängt am Kran, nach der halben Zeit geht er an
+    at: [830, 408], s: 0.72, haze: ["#c79c6c", 0.2],
+    seat(b) {
+      const shape = shapeOn(b); b.strokeStyle = "#8a5f3e"; b.lineWidth = 7; b.beginPath(); for (const x of [768, 892]) { b.moveTo(x, 412); b.lineTo(x, 600); } b.moveTo(768, 420); b.lineTo(892, 506); b.moveTo(892, 420); b.lineTo(768, 506); b.moveTo(768, 512); b.lineTo(892, 512); b.stroke();
+      b.fillStyle = "#6a432c"; b.fillRect(712, 206, 214, 13); shape("#6a432c", 720, 219, 760, 219, 720, 262); b.fillStyle = "#e0a850"; for (let x = 730; x < 920; x += 26) b.fillRect(x, 210, 12, 5);
+      b.strokeStyle = "#5a4a48"; b.lineWidth = 4; b.setLineDash([9, 4]); for (const x of [792, 868]) { b.beginPath(); b.moveTo(x, 219); b.lineTo(x, 322); b.stroke(); } b.setLineDash([]);
+    },
+    front(b, live) {
+      b.fillStyle = "#a06d42"; b.fillRect(752, 406, 156, 11); b.fillStyle = "#7a4f35"; b.fillRect(752, 414, 156, 4);
+      if (live && wave % CFG.bossEvery < 6 && every(2.6, 1.5)) { const x = 866, y = 372; blobOn(b)("rgba(190,235,255,.55)", x, y, 17 + Math.sin(time * 60) * 5); blobOn(b)("#ffffff", x, y, 6); for (let i = 0; i < 8; i++) { const t = (time * 2.2 + i / 8) % 1; blobOn(b)("#ffe08a", x + Math.cos(i * 2.4) * 52 * t, y - 16 * t + 62 * t * t, 3.4 * (1 - t)); } } // Schweißfunken
+    },
+    pose(e, n, hype) { e.face = -1; if (n < 6 && !hype) e.state = "rest"; },
+  },
+  thor: { // schwebt auf seiner Wolke über dem Palast und lässt Blitze zucken
+    at: [640, 205], s: 0.7, haze: ["#c4e0f6", 0.2],
+    pose(e, n, hype) { e.dx = Math.sin(time * 0.35) * 46; e.dy = Math.sin(time * 1.1) * 5; if (hype || every(6, 0.9)) { e.state = "bolts"; e.zap = true; } },
+    over(e) { if (e.zap) for (const x of [-96, 104]) { const pts = []; for (let i = 0; i < 6; i++) pts.push(x + Math.sin(Math.floor(time * 16) * 3.1 + i * 2.3) * 17 * Math.sin(i / 5 * 3.14), -150 + i * 36); line("#58b6e6", 8, ...pts); line("#ffffff", 3.5, ...pts); } },
+  },
+  emperor: { // ragt riesig wie ein Sternbild hinter seiner Festung auf
+    at: [392, 528], s: 2, haze: ["#b48be6", 0.5], back: true,
+    pose(e, n, hype) { e.phase = time * 0.5; e.dy = Math.sin(time * 0.5) * 8; e.rage = n > 6 || !!hype; },
+  },
+};
+const stage = document.createElement("canvas"); stage.width = 960; stage.height = 820; // hier entsteht der Boss, bevor er mit Dunst in die Kulisse kommt
+const watch = { map: null, out: false, leave: 0, copy: 0, show: 1, hp: 0, hype: 0 };
+const copyX = (k, x) => k % 2 ? (k + 1) * VW - x : k * VW + x; // die Kulisse wiederholt sich gespiegelt
+function watchSpot() { // Füße in Arenakoordinaten, Größe, Blickrichtung
+  const l = LOOKOUT[MAP.boss], q = players[me]; if (l.fly) { const [x, y, s, face] = l.fly(); return [x + cam, y, s, face]; }
+  const x = copyX(watch.copy, l.at[0]); return [x, l.at[1], l.s, q.x < x ? -1 : 1];
+}
+function updateWatch(dt) {
+  const q = players[me], l = LOOKOUT[MAP.boss], s = spawns.find(s => s.type === MAP.boss);
+  if (watch.map !== MAP || !bossFight()) { watch.map = MAP; watch.out = false; watch.leave = 0; }
+  if (s && !watch.out) { // jetzt kommt er herunter
+    watch.out = true; const [x, y, size] = watch.from = watchSpot(), color = TYPES[MAP.boss].spark;
+    for (let i = 0; i < 26; i++) { const life = rand(0.4, 0.9); parts.push({ x: x + rand(-50, 50) * size, y: y - rand(10, 130) * size, vx: rand(-220, 220), vy: rand(-260, 60), life, max: life, r: rand(3, 7), color: i % 2 ? color : "#ffffff" }); }
+  }
+  if (enemies.some(e => e.boss)) watch.out = true;
+  watch.leave = s ? clamp(1 - s.t / 2, 0.001, 1) : 0;
+  watch.hype = q.hp < watch.hp && q.hp > 0 && q.maxHp === watch.max && mode === "play" ? 1.4 : Math.max(0, watch.hype - dt); watch.hp = q.hp; watch.max = q.maxHp;
+  if (l.fly || watch.out) return;
+  let want = 0; const far = k => Math.abs(copyX(k, l.at[0]) - cam - VW / 2); // in breiten Arenen sitzt er dort, wo du gerade bist
+  for (let k = 1; k * VW < W; k++) if (copyX(k, l.at[0]) < RIGHT - 90 && far(k) < far(want)) want = k;
+  if (watch.copy * VW >= W) watch.copy = want;
+  if (want !== watch.copy && far(watch.copy) > far(want) + 160) { if ((watch.show -= dt * 3) <= 0) { watch.show = 0; watch.copy = want; } } else watch.show = Math.min(1, watch.show + dt * 3);
+}
+function paintWatch(x, y, size, face, haze, leaving) { // x, y im Bild
+  const l = LOOKOUT[MAP.boss], n = wave % CFG.bossEvery, type = MAP.boss, main = g, ox = stage.width / 2, oy = 640;
+  const e = { ...TYPES[type], type, x: 0, y: 0, vx: 0, vy: 0, hp: 1, max: 1, flash: 0, stun: 0, chill: 0, psn: 0, state: "move", next: "", t: 1, phase: time, face, rage: false, look: true, dx: 0, dy: 0, lean: 0 };
+  if (!leaving) l.pose(e, n, watch.hype);
+  g = stage.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, stage.width, stage.height);
+  g.translate(ox, oy); g.scale(size, size); if (e.lean) g.rotate(e.lean);
+  if (!leaving) l.under?.();
+  g.save(); ({ gladiator: drawGladiator, frost: drawFrost, pharaoh: drawPharaoh, witch: drawWitch, ...BOSS_ART })[type](e); g.restore();
+  if (!leaving) l.over?.(e, n);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = haze; g.globalCompositeOperation = "source-atop"; g.fillStyle = l.haze[0]; g.fillRect(0, 0, stage.width, stage.height); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  g = main; g.drawImage(stage, x + e.dx - ox, y + e.dy - oy - (watch.hype && !l.fly && !leaving && type !== "frost" ? Math.abs(Math.sin(time * 13)) * 6 : 0));
+}
+function drawWatch(back) { // solange er zuschaut
+  const l = LOOKOUT[MAP.boss], left = Math.round(cam); if (watch.out) return;
+  if (back === !!l.back) { const [x, y, s, face] = watchSpot(); g.save(); g.globalAlpha = l.fly ? 1 : watch.show; paintWatch(x - left, y, s, face, l.haze[1], false); g.restore(); }
+  if (!back && l.front) { g.save(); g.globalAlpha = l.back ? watch.show : 1; g.translate((watch.copy + watch.copy % 2) * VW - left, 0); if (watch.copy % 2) g.scale(-1, 1); l.front(g, true); g.restore(); }
+}
+function drawArrival() { // vom Zuschauerplatz in die Arena, in Arenakoordinaten
+  if (!watch.leave || !watch.out || !watch.from || enemies.some(e => e.boss)) return;
+  const k = watch.leave, t = k * k * (3 - 2 * k), [x, y, s] = watch.from, to = W / 2;
+  paintWatch(x + (to - x) * t, y + (330 - y) * t - Math.sin(k * Math.PI) * 90, s + (1 - s) * t, Math.sign(to - x) || 1, LOOKOUT[MAP.boss].haze[1] * (1 - t), true);
+}
 // ---------- Wetter zeichnen ----------
 const DOTS = Array.from({ length: 170 }, () => [Math.random(), Math.random(), Math.random(), Math.random()]); // feste Zufallswerte je Tropfen, Flocke oder Blatt
 const PUFFS = {};
@@ -3448,7 +3603,7 @@ function weatherBack() { // hinter den Figuren: Licht, Wolken, Himmel
       g.fillStyle = `rgba(${c},${f})`; g.fillRect(x, a - h * 0.6, 8, h * 0.6); g.fillStyle = `rgba(${c},${f * 0.45})`; g.fillRect(x, a - h, 8, h * 0.4); g.fillStyle = `rgba(255,255,255,${f * 0.8})`; g.fillRect(x, a - 4, 8, 5);
     }
   } else if (id === "heat") { // die Kulisse flimmert
-    for (let y = 250; y < FLOOR - 4; y += 6) g.drawImage(backdrop, Math.round(cam), y, VW, 6, Math.sin(y / 17 + time * 5) * 3 * k * ((y - 220) / 400), y, VW, 6);
+    const shimmer = sheet => { for (let y = 250; y < FLOOR - 4; y += 6) g.drawImage(sheet, Math.round(cam), y, VW, 6, Math.sin(y / 17 + time * 5) * 3 * k * ((y - 220) / 400), y, VW, 6); };
     skyTint("255,120,40", 0.3 * k); puff("255,250,215", 335, 165, 420 + Math.sin(time * 3) * 30, 420 + Math.sin(time * 3) * 30, 0.8 * k);
   } else if (id === "meteors") {
     skyTint("44,30,96", 0.66 * k);
@@ -3881,7 +4036,7 @@ function bossSpot(e, w, shaking) { // Warnlinie der Flugbahn, dann Ursprung an d
   if (e.state === "aim") { g.fillStyle = `rgba(74,20,50,${0.45 + 0.2 * Math.sin(time * 30)})`; const y = e.lane - 55; for (let x = LEFT; x < RIGHT; x += 46) g.fillRect(x + wrap(time * 200 * e.face, 46), y - 4, 28, 8); }
   g.save(); g.translate(e.x + (shaking ? Math.sin(time * 60) * 1.5 : 0), e.y); bossShadow(e, w); g.scale(e.face, 1);
 }
-function stars(e, y) { if (e.state === "rest") for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; dot("#ffe27a", e.x + e.face * 8 + Math.cos(a) * 36, e.y - y + Math.sin(a) * 9, 4.5); } } // Sternchen: jetzt ist er erschöpft
+function stars(e, y) { if (e.state === "rest" && !e.look) for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; dot("#ffe27a", e.x + e.face * 8 + Math.cos(a) * 36, e.y - y + Math.sin(a) * 9, 4.5); } } // Sternchen: jetzt ist er erschöpft
 function drawDragon(e) {
   const hit = e.flash > 0, c = col => hit ? "#ffffff" : col, st = e.state, rest = st === "rest", run = st === "run", cast = st === "breath" || st === "bombs";
   const main = c(e.color), light = c("#e0562a"), belly = c("#ffc46b"), dark = c("#4a1220"), wing = c("#7a1f2b"), horn = c("#f6ead0");
@@ -4265,11 +4420,12 @@ function drawMarkers() { // Pfeile am Bildrand zeigen, was außerhalb des Aussch
 }
 function draw() {
   g.setTransform(1, 0, 0, 1, 0, 0);
-  const left = Math.round(cam), scenery = () => { g.drawImage(MAP.skyline, 0, 0); g.drawImage(backdrop, left, 0, VW, H, 0, 0, VW, H); };
+  const left = Math.round(cam), scenery = () => { g.drawImage(MAP.skyline, 0, 0); drawWatch(true); g.drawImage(backdrop, left, 0, VW, H, 0, 0, VW, H); drawWatch(false); g.drawImage(MAP.front, left, 0, VW, H, 0, 0, VW, H); };
   scenery();
   if (shake > 0) { g.translate(rand(-shake, shake), rand(-shake, shake)); scenery(); }
   weatherBack();
   g.translate(-left, 0);
+  drawArrival();
 
   for (const s of spawns) if (s.t < s.warn) {
     const k = 1 - s.t / s.warn, d = TYPES[s.type];
