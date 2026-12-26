@@ -849,18 +849,25 @@ const safeName = v => { const name = cleanName(v); return rude(name) ? "" : name
 const whole = v => Math.max(0, Math.floor(+v) || 0);
 const worth = t => t ? t.wave * 1e9 + t.score : 0; // erst zählt die Welle, bei Gleichstand die Punkte
 const runOf = t => ({ wave: clamp(whole(t.wave), 1, 1000), score: Math.min(whole(t.score), 1e7), hero: heroIndex(whole(t.hero)) });
-try { // gespeicherten Stand nur übernehmen, wenn er gültig ist
-  const old = JSON.parse(localStorage.getItem("arena-rank")) || {};
+function takeStored(text) { // übernimmt nur Gültiges. Je Liste gilt der bessere Kampf. true: hier war etwas besser als im Speicher
+  const old = JSON.parse(text) || {}, uid = rank.uid; let ahead = false;
   rank.name = cleanName(old.name); if (rank.name.length < 3 || rude(rank.name)) rank.name = "";
-  for (const k of ["uid", "refresh", "claimed"]) if (typeof old[k] === "string") rank[k] = old[k];
-  if (Array.isArray(old.old)) rank.old = old.old.map(cleanName).filter(Boolean);
+  for (const k of ["uid", "refresh", "claimed"]) rank[k] = typeof old[k] === "string" ? old[k] : "";
+  if (rank.uid !== uid) token = "";
+  rank.old = Array.isArray(old.old) ? old.old.map(cleanName).filter(Boolean) : [];
   for (const board of BOARDS) {
-    const t = old.top?.[board] || old.top?.[board.replace("solo-", "")], s = old.sent?.[board]; // früher gab es nur die Listen für allein
-    if (whole(t?.wave)) rank.top[board] = runOf(t);
-    if (whole(s?.worth)) rank.sent[board] = { worth: whole(s.worth), name: String(s.name) };
+    const t = old.top?.[board] || old.top?.[board.replace("solo-", "")], s = old.sent?.[board], run = whole(t?.wave) ? runOf(t) : null; // früher gab es nur die Listen für allein
+    if (worth(run) > worth(rank.top[board])) rank.top[board] = run; else if (worth(run) < worth(rank.top[board])) ahead = true;
+    if (whole(s?.worth)) rank.sent[board] = { worth: whole(s.worth), name: String(s.name) }; else delete rank.sent[board];
   }
-} catch {}
+  return ahead;
+}
+try { takeStored(localStorage.getItem("arena-rank")); } catch {}
 function saveRank() { try { localStorage.setItem("arena-rank", JSON.stringify(rank)); } catch {} }
+addEventListener("storage", e => { // im Netz teilen sich Handy-Version und Koop den Speicher: sind beide offen, bleiben sie gleich
+  if (e.key !== "arena-rank" || !e.newValue) return;
+  try { if (takeStored(e.newValue)) saveRank(); shareName(); showName(); } catch {}
+});
 const waitsToSend = board => { const t = rank.top[board], s = rank.sent[board]; return !!t && (!s || s.worth < worth(t) || s.name !== rank.name); };
 function noteScore(w = wave, s = score) { // bester Kampf je Liste, wird zusammen mit dem Rekord gespeichert
   const board = boardOf(runLevel), run = runOf({ wave: w, score: s, hero: players[me].kind });
