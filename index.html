@@ -106,7 +106,7 @@
   #touch button svg { width: 52%; height: 52%; fill: none; stroke: #fff1da; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   #touch button.down { background: rgba(255, 241, 218, .45); transform: scale(.94); }
   #touch #attack { right: calc(16px + var(--r)); bottom: calc(16px + var(--b)); width: 92px; height: 92px; background: rgba(216, 52, 63, .72); }
-  #touch #jump { right: calc(120px + var(--r)); bottom: calc(14px + var(--b)); }
+  #base::before { content: ""; position: absolute; left: 50%; top: 9px; width: 12px; height: 12px; margin-left: -6px; border: solid rgba(255, 241, 218, .8); border-width: 3px 0 0 3px; transform: rotate(45deg); } /* Pfeil: hochziehen springt */
   #touch #dash { right: calc(26px + var(--r)); bottom: calc(118px + var(--b)); width: 70px; height: 70px; }
   /* Der Ring um den Dash-Knopf füllt sich, bis er wieder bereit ist */
   #touch #dash::before {
@@ -139,7 +139,7 @@
     #hud > * { font-size: 14px; }
     #life { order: 5; } #owned { order: 6; }
     #points { order: 1; margin: 0 auto 0 0; } #mute { order: 2; } #stop { order: 3; }
-    #touch #attack { bottom: calc(64px + var(--b)); } #touch #jump { bottom: calc(62px + var(--b)); } #touch #dash { bottom: calc(166px + var(--b)); }
+    #touch #attack { bottom: calc(64px + var(--b)); } #touch #dash { bottom: calc(166px + var(--b)); }
     #base { bottom: calc(74px + var(--b)); left: calc(80px + var(--l)); }
     #turn { display: block; }
     #cards, #cards.two { grid-template-columns: minmax(0, 340px); }
@@ -242,7 +242,6 @@
 <div id="stage"><canvas id="c" width="1280" height="720"></canvas></div>
 <div id="touch" hidden>
   <div id="stick"><div id="base"><div id="knob"></div></div></div>
-  <button id="jump" aria-label="Springen"><svg viewBox="0 0 48 48"><path d="M10 24 24 10l14 14M10 38l14-14 14 14"/></svg></button>
   <button id="attack" aria-label="Angreifen"><svg viewBox="0 0 48 48"><path d="M40 8 20 28M40 8l-9 1-15 15M40 8l-1 9-15 15M12 22l14 14M17 31l-9 9"/></svg></button>
   <button id="dash" aria-label="Dash"><svg viewBox="0 0 48 48"><path class="rush" d="M22 10l14 14-14 14M8 10l14 14L8 38"/><path class="icicle" d="M42 6 28 34 14 20zM12 28l-6 6M20 36l-6 6"/></svg></button>
 </div>
@@ -268,7 +267,7 @@
   <div id="levels" role="group" aria-labelledby="levelName" hidden><span id="levelName">Monster</span></div>
   <dl class="fingers">
     <dt>Links</dt><dd>Stick: laufen, nach unten durch Plattformen</dd>
-    <dt>Pfeile hoch</dt><dd>Springen, in der Luft nochmal</dd>
+    <dt>Stick hoch</dt><dd>Springen, nochmal hochziehen: Doppelsprung</dd>
     <dt>Schwert</dt><dd>Angriff, zielt selbst. Halten und ziehen zum Zielen</dd>
     <dt>Doppelpfeil</dt><dd>Dash zum Stick (Volt: Teleport, Eisstab: Eiszapfen)</dd>
   </dl>
@@ -1482,6 +1481,13 @@ function moveStick(e) {
   if (Math.abs(stick.x) > 0.28) keys.add(stick.x > 0 ? "@right" : "@left");
   if (stick.y > 0.7 && Math.abs(stick.x) < 0.6) keys.add("@down");
 }
+// Springen: den Stick hochziehen. Ein Stück zurück oder loslassen und wieder hoch springt nochmal, so geht der Doppelsprung
+const FLICK = 16, flick = { y: 0, ready: true }; // y: der letzte Umkehrpunkt des Daumens, ready: der nächste Zug nach oben springt
+function flickStick(y) {
+  if (!flick.ready) { flick.y = Math.min(flick.y, y); if (y - flick.y > FLICK) { flick.ready = true; flick.y = y; } return; }
+  flick.y = Math.max(flick.y, y);
+  if (stick.y < -0.6 && flick.y - y > FLICK) { flick.ready = false; flick.y = y; press("jump"); }
+}
 function releaseStick() {
   stick.id = null; stick.x = stick.y = 0; keys.clear();
   knob.style.transform = base.style.cssText = "";
@@ -1494,11 +1500,11 @@ function releaseTouch() {
 $("stick").addEventListener("pointerdown", e => {
   if (stick.id !== null || mode !== "play") return;
   e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
-  stick.id = e.pointerId; stick.x0 = e.clientX; stick.y0 = e.clientY;
+  stick.id = e.pointerId; stick.x0 = e.clientX; stick.y0 = flick.y = e.clientY; flick.ready = true;
   base.style.cssText = `left:${e.clientX}px;top:${e.clientY - 58}px;bottom:auto`;
   moveStick(e);
 });
-$("stick").addEventListener("pointermove", e => { if (e.pointerId === stick.id) moveStick(e); });
+$("stick").addEventListener("pointermove", e => { if (e.pointerId === stick.id) { moveStick(e); flickStick(e.clientY); } });
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) $("stick").addEventListener(type, e => { if (e.pointerId === stick.id) releaseStick(); });
 
 function touchButton(id, down, up = () => {}) {
@@ -1513,7 +1519,6 @@ function touchButton(id, down, up = () => {}) {
     finger = null; b.classList.remove("down"); up(e);
   });
 }
-touchButton("jump", () => press("jump"), () => press("release"));
 touchButton("dash", () => press("dash"));
 touchButton("attack", e => { attack.id = e.pointerId; attack.x0 = e.clientX; attack.y0 = e.clientY; attack.ang = null; press("attack"); }, () => attack.id = null);
 $("attack").addEventListener("pointermove", e => {
