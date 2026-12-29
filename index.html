@@ -333,7 +333,7 @@ const CFG = {
   drainNeed: 15, drainHeal: 5,                                 // Lebensraub: Giftschaden für eine Heilung, so viel HP gibt sie
   mobLife: 0.75, mobHarm: 1.5,                                 // normale Monster: weniger Leben, dafür mehr Schaden (Bosse und Wetter nicht)
   chillTime: 2, chillSlow: 0.4,                                // Frostbiss
-  iceShotDamage: 3, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisstabs, lädt so schnell wie der Dash
+  iceShotDamage: 5, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisstabs, lädt so schnell wie der Dash
   bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, witchHp: 450, // alle 10 Wellen ein Boss
   dragonHp: 590, krakenHp: 740, vampireHp: 900, titanHp: 1070, thorHp: 1250, emperorHp: 1440, // Wellen 50 bis 100
   musicVolume: 0.18, // Bossmusik, 0 bis 1
@@ -777,10 +777,10 @@ function buildLevels() {
 // hp: Lebenspunkte, pace: Lauftempo, dmg: Schaden ohne und mit eigenem Schwert, ram: Schaden beim Dash
 const HEROES = [
   { name: "Ignis", role: "Tank und Nahkampf", hp: 140, pace: 0.93, dmg: [2, 3], ram: 1, blade: "fire", color: "#ff7a2e", sword: "Flammenschwert", about: "Hält am meisten aus, Gegner greifen ihn zuerst an, sein Dash rammt sie.", text: "schlägt am härtesten zu." },
-  { name: "Frost", role: "Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisstab", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
+  { name: "Frost", role: "Fernkampf", hp: 110, pace: 1, dmg: [1.5, 2.5], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisstab", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
   { name: "Volt", role: "Bewegung", hp: 115, pace: 1.15, dmg: [1.5, 2.5], ram: 0, blade: "storm", color: "#4fe3ff", sword: "Blitzklinge", about: "Schneller, sein Dash ist ein Teleport mit Blitz.", text: "der Blitz springt von Gegner zu Gegner weiter." },
   { name: "Viper", role: "Schwächen über Zeit", hp: 100, pace: 1, dmg: [1, 1], ram: 0, blade: "poison", color: "#7ddc3f", sword: "Giftklinge", about: "Treffer vergiften und machen Gegner langsamer.", text: "das Gift stapelt sich bis zu 4-mal." },
-  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [0.75, 1.25], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter und bekommt bei jedem Wetter einen eigenen Buff.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
+  { name: "Luna", role: "Unterstützung und Fernkampf", hp: 80, pace: 1, dmg: [0.6, 1], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter und bekommt bei jedem Wetter einen eigenen Buff.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
 ];
 const trait = () => HEROES[p.kind];
 const heroIndex = v => Number.isInteger(v) && HEROES[v] ? v : 0;
@@ -1156,10 +1156,10 @@ const ITEMS = [
     apply() {},
   },
   {
-    kind: 1, name: "Frostrune", colors: ["#2348a8", "#5f9bff", "#e6f1ff"], text: "Deine Eiszapfen werden größer, machen +3 Schaden und laden schneller.",
-    more: k => `Nochmal +3 Schaden, und Eiszapfen explodieren beim Aufprall: ${3 * (k - 1)} Schaden für alle rundherum.`,
+    kind: 1, name: "Frostrune", colors: ["#2348a8", "#5f9bff", "#e6f1ff"], text: "Deine Eiszapfen werden größer, machen +4 Schaden und laden schneller.",
+    more: k => `Nochmal +4 Schaden, und Eiszapfen explodieren beim Aufprall: ${4 * (k - 1)} Schaden für alle rundherum.`,
     icon: '<path fill="#2348a8" d="M32 3 56 18v28L32 61 8 46V18z"/><path fill="#5f9bff" d="M32 10 50 21v22L32 54 14 43V21z"/><path fill="#e6f1ff" d="M32 14l6 12-3 24h-6l-3-24z"/><path fill="#e6f1ff" d="m19 27 7 4-1 5-7-4zM45 27l-7 4 1 5 7-4z"/>',
-    apply() { p.dashDamage += 3; p.dashCdMax = Math.max(0.25, p.dashCdMax / 2); },
+    apply() { p.dashDamage += 4; p.dashCdMax = Math.max(0.25, p.dashCdMax / 2); },
   },
   {
     kind: 3, name: "Giftwolke", colors: ["#2f7d2b", "#7ddc3f", "#eaffc2"], text: "Dein Dash hinterlässt 4 Sekunden lang eine Wolke, die Gegner vergiftet.",
@@ -1187,13 +1187,13 @@ const ITEMS = [
   },
   {
     kind: 4, name: "Mondschild", colors: ["#5b2fa0", "#a878f0", "#f3e8ff"], text: "Alle 12 Sekunden bekommen alle in deiner Nähe, auch du, einen Schild gegen einen Treffer.",
-    more: k => `Der Schild kommt alle ${Math.round(recharge(k))} Sekunden und hält ${Math.min(5, k)} Treffer aus.${k > 5 ? ` Deine Splitter machen +${k - 5} Schaden.` : ""}`,
+    more: k => `Der Schild kommt alle ${Math.round(recharge(k))} Sekunden und hält ${Math.min(5, k)} Treffer aus.${k > 5 ? ` Deine Splitter machen +${String((k - 5) / 2).replace(".", ",")} Schaden.` : ""}`,
     icon: '<path fill="#5b2fa0" d="M32 4 56 13v19c0 14-10 23-24 28C18 55 8 46 8 32V13z"/><path fill="#a878f0" d="M32 11 49 17v15c0 10-7 16-17 21-10-5-17-11-17-21V17z"/><path fill="#ffe27a" d="M38 19a13 13 0 1 0 0 24 15 15 0 0 1 0-24z"/>',
     apply() { p.wardT = CFG.guardPause; },
   },
   {
     kind: 4, name: "Sternenregen", colors: ["#5b2fa0", "#ffe27a", "#f3e8ff"], text: "Du schießt bei jedem Angriff 2 Mondsplitter mehr.",
-    more: k => `${k < 4 ? "Nochmal 2 Mondsplitter mehr" : "+1 Schaden"}, und sie fliegen Gegnern ${k > 2 ? "noch stärker " : ""}von selbst nach.`,
+    more: k => `${k < 4 ? "Nochmal 2 Mondsplitter mehr" : "+0,5 Schaden"}, und sie fliegen Gegnern ${k > 2 ? "noch stärker " : ""}von selbst nach.`,
     icon: '<path fill="#5b2fa0" d="M4 58 30 26l8 8z"/><path fill="#a878f0" d="m12 58 22-26 5 5zM4 46l18-24 4 4z"/><path fill="#ffe27a" d="m42 6 5 11 12 2-9 8 2 12-10-6-11 6 3-12-9-8 12-2z"/>',
     apply() {},
   },
@@ -2832,12 +2832,12 @@ function chain(e) {
 }
 // Fernkampf von Frost und Luna
 function shoot() {
-  const luna = p.kind === 4, a = p.atkAng, cx = p.x, cy = p.y - 27, dmg = trait().dmg[p.blade ? 1 : 0] + moonSky("dmg") + (luna ? Math.max(0, owns(WARD) - 5) : 0);
+  const luna = p.kind === 4, a = p.atkAng, cx = p.x, cy = p.y - 27, dmg = trait().dmg[p.blade ? 1 : 0] + moonSky("dmg") + (luna ? 0.5 * Math.max(0, owns(WARD) - 5) : 0);
   const extra = owns(luna ? STARS : VOLLEY), n = Math.min(7, 1 + 2 * extra) + 2 * moonSky("more"), v = luna ? CFG.boltSpeed * (1 + 0.45 * moonSky("fast")) : CFG.shardSpeed;
   const base = { mine: true, by: p.who, chill: owns(BITE) ? CFG.chillTime + owns(BITE) - 1 : moonSky("cold") * CFG.chillTime, bite: owns(BITE) || moonSky("cold") };
   for (let i = 0; i < n; i++) {
     const b = a + (i - (n - 1) / 2) * 0.13, c = Math.cos(b), s = Math.sin(b), big = !luna && p.fin && i === (n - 1) / 2; // jeder dritte Schuss von Frost ist ein großer Splitter
-    shots.push({ ...base, x: cx + c * 30, y: cy + s * 30, vx: c * v, vy: s * v, r: big ? 13 : 8, life: 0.9, small: !big, [luna ? "moon" : "ice"]: true, dmg: dmg + Math.max(0, extra - 3) + (big ? 1 : 0), cut: new Set(), pierce: luna ? moonSky("pierce") : Math.max(0, extra - 1) + (big ? 1 : 0), seek: luna ? 3.5 * Math.max(0, extra - 1) + 5 * moonSky("seek") : 0 });
+    shots.push({ ...base, x: cx + c * 30, y: cy + s * 30, vx: c * v, vy: s * v, r: big ? 13 : 8, life: 0.9, small: !big, [luna ? "moon" : "ice"]: true, dmg: dmg + Math.max(0, extra - 3) * (luna ? 0.5 : 1) + (big ? 2 : 0), cut: new Set(), pierce: luna ? moonSky("pierce") : Math.max(0, extra - 1) + (big ? 1 : 0), seek: luna ? 3.5 * Math.max(0, extra - 1) + 5 * moonSky("seek") : 0 });
   }
   const c = Math.cos(a), s = Math.sin(a);
   burst(cx + c * 32, cy + s * 32, SPARKS[luna ? "moon" : "ice"][1], 5, 170); ring(cx + c * 36, cy + s * 36, p.fin ? 34 : 18, SPARKS[luna ? "moon" : "ice"][2], 0.2, 1, p.fin ? 7 : 4);
@@ -2857,7 +2857,7 @@ function updatePlayer(dt) {
   // Dash in Richtung des Sticks
   if (p.blade === "ice" && p.dashBuffer > 0 && p.dashCd <= 0) { // Eisstab: Eiszapfen statt Dash
     const a = aimIcicle(), c = Math.cos(a), s = Math.sin(a);
-    shots.push({ x: p.x + c * 30, y: cy + s * 20, vx: c * CFG.iceShotSpeed, vy: s * CFG.iceShotSpeed, r: owns(RUNE) ? 15 : 10, mine: true, life: 3, ice: true, rune: owns(RUNE), by: p.who, chill: owns(BITE) ? CFG.chillTime + owns(BITE) - 1 : 0, bite: owns(BITE), blast: 3 * Math.max(0, owns(RUNE) - 1), dmg: CFG.iceShotDamage + p.dashDamage });
+    shots.push({ x: p.x + c * 30, y: cy + s * 20, vx: c * CFG.iceShotSpeed, vy: s * CFG.iceShotSpeed, r: owns(RUNE) ? 15 : 10, mine: true, life: 3, ice: true, rune: owns(RUNE), by: p.who, chill: owns(BITE) ? CFG.chillTime + owns(BITE) - 1 : 0, bite: owns(BITE), blast: 4 * Math.max(0, owns(RUNE) - 1), dmg: CFG.iceShotDamage + p.dashDamage });
     p.dashCd = p.dashCdMax; p.dashBuffer = 0; p.face = c >= 0 ? 1 : -1; p.spin = CFG.iceSpinTime;
     for (let i = 0; i < 8; i++) ember(p.x + c * 34, cy + s * 34, c * 200, s * 200);
     if (owns(RUNE)) { ring(p.x + c * 34, cy + s * 34, 60, RUNE.colors[1], 0.35, 1, 10); ring(p.x + c * 34, cy + s * 34, 34, RUNE.colors[2], 0.28, 1, 5); }
