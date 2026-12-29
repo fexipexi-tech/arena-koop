@@ -326,11 +326,12 @@ const CFG = {
   // Rollen der Charaktere
   tauntRange: 450,                                             // Ignis zieht Gegner in diesem Umkreis auf sich
   shotCooldown: 0.45, shotTime: 0.18, shardSpeed: 1050, boltSpeed: 900, // Fernkampf von Frost und Luna
-  blinkRange: 320, blinkDamage: 1, chainRange: 240,            // Teleport und Blitz von Volt; so weit um den getroffenen Gegner herum springt der Kettenblitz
+  blinkRange: 320, blinkDamage: 2, chainRange: 240,            // Teleport und Blitz von Volt; so weit um den getroffenen Gegner herum springt der Kettenblitz
   poisonTime: 5, poisonStacks: 4, poisonSlow: 0.08,            // Gift von Viper: so lange, so oft stapelbar, so viel langsamer je Stapel
   moonSpeed: 950, guardPause: 12,                              // Luna: große Sichel bei jedem dritten Schuss; Pause zwischen zwei Schilden
   auraRadius: 200, auraTime: 10,                               // Mondaura: so lange muss man für eine Heilung darin bleiben (Luna selbst doppelt so lange)
-  drainNeed: 15, drainPause: 10,                               // Lebensraub: Giftschaden für eine Heilung, Mindestpause
+  drainNeed: 15, drainHeal: 5,                                 // Lebensraub: Giftschaden für eine Heilung, so viel HP gibt sie
+  mobLife: 0.75, mobHarm: 1.5,                                 // normale Monster: weniger Leben, dafür mehr Schaden (Bosse und Wetter nicht)
   chillTime: 2, chillSlow: 0.4,                                // Frostbiss
   iceShotDamage: 3, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisstabs, lädt so schnell wie der Dash
   bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, witchHp: 450, // alle 10 Wellen ein Boss
@@ -758,7 +759,7 @@ try { myStrength = levelOf(localStorage.getItem("arena-koop-level")); } catch {}
 let strength = myStrength;
 // Bis Welle 40 wächst die Schwierigkeit wie immer, danach nur noch ein Viertel so schnell. Sonst dauern Wellen kurz vor 100 viele Minuten
 const strain = () => wave <= 40 ? wave : 40 + (wave - 40) * 0.25;
-const veteran = () => LEVELS[strength].life * (1 + 0.06 * (Math.min(55, strain()) - 1)); // Leben: +6 % je Welle, ab Welle 100 zählt nur noch die Kraft unten
+const veteran = () => LEVELS[strength].life * (1 + 0.025 * (Math.min(55, strain()) - 1)); // Leben: +2,5 % je Welle, ab Welle 100 zählt nur noch die Kraft unten
 const quick = () => LEVELS[strength].pace + Math.min(0.015 * (wave - 1), 0.35); // Tempo: +1,5 % je Welle, höchstens 35 % dazu
 function showLevels() {
   $("levelName").textContent = role === "guest" ? "Monster (wählt der Gastgeber)" : "Monster";
@@ -777,7 +778,7 @@ function buildLevels() {
 const HEROES = [
   { name: "Ignis", role: "Tank und Nahkampf", hp: 140, pace: 0.93, dmg: [2, 3], ram: 1, blade: "fire", color: "#ff7a2e", sword: "Flammenschwert", about: "Hält am meisten aus, Gegner greifen ihn zuerst an, sein Dash rammt sie.", text: "schlägt am härtesten zu." },
   { name: "Frost", role: "Fernkampf", hp: 100, pace: 1, dmg: [1, 2], ram: 0, ranged: true, blade: "ice", color: "#5b8dff", sword: "Eisstab", about: "Schießt Eissplitter, jeder dritte ist riesig.", text: "Rechtsklick schießt große Eiszapfen statt zu dashen." },
-  { name: "Volt", role: "Bewegung", hp: 100, pace: 1.15, dmg: [1, 2], ram: 0, blade: "storm", color: "#4fe3ff", sword: "Blitzklinge", about: "Schneller, sein Dash ist ein Teleport mit Blitz.", text: "der Blitz springt von Gegner zu Gegner weiter." },
+  { name: "Volt", role: "Bewegung", hp: 115, pace: 1.15, dmg: [1.5, 2.5], ram: 0, blade: "storm", color: "#4fe3ff", sword: "Blitzklinge", about: "Schneller, sein Dash ist ein Teleport mit Blitz.", text: "der Blitz springt von Gegner zu Gegner weiter." },
   { name: "Viper", role: "Schwächen über Zeit", hp: 100, pace: 1, dmg: [1, 1], ram: 0, blade: "poison", color: "#7ddc3f", sword: "Giftklinge", about: "Treffer vergiften und machen Gegner langsamer.", text: "das Gift stapelt sich bis zu 4-mal." },
   { name: "Luna", role: "Unterstützung und Fernkampf", hp: 100, pace: 1, dmg: [0.75, 1.25], ram: 0, ranged: true, blade: "moon", color: "#a878f0", sword: "Mondstab", about: "Schießt Mondsplitter und bekommt bei jedem Wetter einen eigenen Buff.", text: "jeder dritte Schuss ist eine große Sichel, die Mitspielern einen Schild gibt." },
 ];
@@ -1103,6 +1104,7 @@ function gameOver() {
 // Wer dasselbe nochmal nimmt, hebt es auf die nächste Stufe. more(k): Text für Stufe k, ab Stufe 2 kommt eine neue Wirkung dazu
 const recharge = k => Math.max(4, CFG.guardPause / (1 + 0.5 * (k - 1))); // Ladezeit der Schilde: 12, 8, 6, 4,8, dann immer 4 Sekunden
 const auraWait = k => Math.max(4, 20 * 0.7 ** (k - 1)); // so oft heilt die Mondaura ihre Besitzerfigur
+const leechWait = k => [10, 7, 5, 4][Math.min(k, 4) - 1]; // Mindestpause zwischen zwei Heilungen durch Lebensraub
 const cloudTime = k => Math.min(12, 2 + 2 * k); // so lange bleibt die Giftwolke
 const ITEMS = [
   {
@@ -1124,20 +1126,20 @@ const ITEMS = [
     apply() { p.dashDamage += 3; },
   },
   {
-    kind: 2, name: "Kettenblitz", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Blitz springt auf 4 statt 2 Gegner in der Nähe weiter und macht 2 Schaden. Trifft dein Teleport einen Gegner, löst auch er ihn aus.",
-    more: k => `Er springt auf ${jumpsOf(k)} Gegner weiter und macht ${1 + k} Schaden. Ist nur ein Gegner da, trifft er ihn mit +${k - 1} Schaden.`,
+    kind: 2, name: "Kettenblitz", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Blitz springt auf 4 statt 2 Gegner in der Nähe weiter und macht 3 Schaden. Trifft dein Teleport einen Gegner, löst auch er ihn aus.",
+    more: k => `Er springt auf ${jumpsOf(k)} Gegner weiter und macht ${2 + k} Schaden. Ist nur ein Gegner da, trifft er ihn mit +${2 * k - 1} Schaden.`,
     icon: '<path fill="none" stroke="#0a7fb8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="m11 15 17 12-8 9 22 1-4 13 15 1"/><path fill="none" stroke="#4fe3ff" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round" d="m11 15 17 12-8 9 22 1-4 13 15 1"/><circle cx="11" cy="14" r="9" fill="#0a7fb8"/><circle cx="11" cy="14" r="5" fill="#eafdff"/><circle cx="46" cy="36" r="8" fill="#0a7fb8"/><circle cx="46" cy="36" r="4.500" fill="#eafdff"/><circle cx="53" cy="52" r="9" fill="#0a7fb8"/><circle cx="53" cy="52" r="5" fill="#eafdff"/>',
     apply() {},
   },
   {
-    kind: 2, name: "Donnerschlag", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Teleport-Blitz macht +2 Schaden und schlägt bei der Ankunft auch um dich herum ein.",
-    more: k => `Nochmal +2 Schaden, der Einschlag ${k < 8 ? "ist größer und " : ""}trifft auch dort, wo du gestartet bist.`,
+    kind: 2, name: "Donnerschlag", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Teleport-Blitz macht +3 Schaden und schlägt bei der Ankunft auch um dich herum ein.",
+    more: k => `Nochmal +3 Schaden, der Einschlag ${k < 8 ? "ist größer und " : ""}trifft auch dort, wo du gestartet bist.`,
     icon: '<path fill="#0a7fb8" d="M8 46h48v5H8zM2 55h60v5H2z"/><path fill="#4fe3ff" d="M38 2 14 32h13l-7 18 28-28H34z"/><path fill="#eafdff" d="M34 11 22 28h11l-4 11 12-13H29z"/>',
     apply() {},
   },
   {
     kind: 2, name: "Überspannung", colors: ["#0a7fb8", "#4fe3ff", "#eafdff"], text: "Dein Teleport lädt doppelt so schnell.",
-    more: k => `Dein Teleport lädt in 0,2 Sekunden, und danach macht dein Schwert 1 Sekunde lang +${k - 1} Schaden.`,
+    more: k => `Dein Teleport lädt in 0,2 Sekunden, und danach macht dein Schwert 1,5 Sekunden lang +${k} Schaden.`,
     icon: '<circle cx="32" cy="32" r="28" fill="#0a7fb8"/><circle cx="32" cy="32" r="21" fill="#0b3350"/><path fill="#4fe3ff" d="M30 10 16 34h9l-4 19 14-24h-9z"/><path fill="#eafdff" d="M44 10 30 34h9l-4 19 14-24h-9z"/>',
     apply() { p.dashCdMax = Math.max(0.2, p.dashCdMax / 2); },
   },
@@ -1166,8 +1168,8 @@ const ITEMS = [
     apply() {},
   },
   {
-    kind: 3, name: "Lebensraub", colors: ["#2f7d2b", "#e8444e", "#ffd6d0"], text: "Je 15 Giftschaden bekommst du 10 HP zurück, höchstens alle 10 Sekunden.",
-    more: k => `Saugt ${k}-mal so schnell. Sind deine HP voll, bekommst du stattdessen einen Schild.`,
+    kind: 3, name: "Lebensraub", colors: ["#2f7d2b", "#e8444e", "#ffd6d0"], text: "Je 15 Giftschaden bekommst du 5 HP zurück, höchstens alle 10 Sekunden.",
+    more: k => `Saugt ${k}-mal so schnell, heilt aber höchstens alle ${leechWait(k)} Sekunden 5 HP. Sind deine HP voll, bekommst du stattdessen einen Schild.`,
     icon: '<path fill="#2f7d2b" d="M10 6h44l-6 26-6-14-4 18-6-16-6 16-4-18-6 14z"/><path fill="#a8281a" d="M32 60 14 43v-9l8-6 10 7 10-7 8 6v9z"/><path fill="#e8444e" d="M32 53 19 41v-5l4-3 9 7 9-7 4 3v5z"/>',
     apply() {},
   },
@@ -1691,7 +1693,7 @@ function poisonTick(e) { // je mehr Stapel, desto mehr Schaden
     p.drain = Math.min(CFG.drainNeed, p.drain + dmg * k);
     const full = p.hp >= p.maxHp;
     if (p.drain < CFG.drainNeed || p.leech > 0 || (full && (k < 2 || p.guard))) return;
-    p.drain = 0; p.leech = Math.max(2, CFG.drainPause / k); if (full) giveGuard(p, LEECH.colors[1]); else healOne(LEECH.colors[1]);
+    p.drain = 0; p.leech = leechWait(k); if (full) giveGuard(p, LEECH.colors[1]); else healOne(LEECH.colors[1], CFG.drainHeal);
   });
 }
 // So schnell handelt ein Gegner gerade: Gift und Kälte bremsen, Bosse nur wenig
@@ -1941,7 +1943,7 @@ function nextWave() {
   else spawnWave();
 }
 // Kraft einer Welle: sie wächst immer weiter. Bis Welle 20 kommen dafür mehr Monster, danach werden es weniger, und jedes einzelne wird stärker
-const TOUGH = 0.65; // wie stark der Rest der Kraft ins Leben der einzelnen Monster geht
+const TOUGH = 0.5; // wie stark der Rest der Kraft ins Leben der einzelnen Monster geht
 const force = () => (2 + strain() * 2.3 + strain() ** 2 * 0.03) / 2;
 const horde = () => Math.max(12, 21 - 0.15 * Math.max(0, wave - 20)); // so viel Kraft darf höchstens als Anzahl kommen
 const might = () => bossFight() ? 1 : Math.max(1, force() / horde()); // so viel stärker ist dafür jedes Monster
@@ -1973,11 +1975,12 @@ function spawnWave() {
 }
 function addEnemy(s) {
   const d = TYPES[s.type];
-  const extra = d.boss || s.type === "mummy" || s.type === "decoy" ? 1 : might(), life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" || s.type === "decoy" ? 1 : veteran()) * extra ** TOUGH);
+  const mob = !d.boss && s.type !== "mummy" && s.type !== "decoy", extra = mob ? might() : 1, life = Math.round(d.hp * crowd(0.2) * (s.type === "mummy" || s.type === "decoy" ? 1 : veteran()) * extra ** TOUGH * (mob ? CFG.mobLife : 1));
   enemies.push({ ...d, hp: life, type: s.type, x: s.x, y: s.y, vx: 0, vy: 0, max: life, flash: 0, stun: 0, face: 1, t: s.type === "penguin" ? rand(0.1, 0.8) : rand(0.8, 1.8), state: "move", phase: rand(0, 6) }); // Pinguine rutschen bald nach dem Erscheinen los
-  if (extra > 1.05) { // späte Monster: größer, härter und mehr Punkte wert
+  if (!d.boss && s.type !== "decoy") enemies[enemies.length - 1].harm = CFG.mobHarm * (1 + Math.min(0.7, 0.08 * (extra - 1))); // späte Monster schlagen noch härter zu
+  if (extra > 1.05) { // späte Monster: größer und mehr Punkte wert
     const e = enemies[enemies.length - 1], big = 1 + Math.min(0.35, 0.06 * (extra - 1));
-    Object.assign(e, { big, w: Math.round(d.w * big), h: Math.round(d.h * big), harm: 1 + Math.min(0.5, 0.08 * (extra - 1)), pts: Math.round(d.pts * extra / 10) * 10 });
+    Object.assign(e, { big, w: Math.round(d.w * big), h: Math.round(d.h * big), pts: Math.round(d.pts * extra / 10) * 10 });
   }
   if (MAP.tints?.[s.type] !== undefined) enemies[enemies.length - 1].color = MAP.tint[MAP.tints[s.type]]; // Monster in den Farben ihrer Welt
   burst(s.x, s.y - d.h / 2, d.color, 12);
@@ -2792,7 +2795,7 @@ function blink() {
   p.x = clamp(x0 + Math.cos(a) * d, LEFT + p.w / 2, RIGHT - p.w / 2); p.y = clamp(p.y + Math.sin(a) * d, 10 + p.h, FLOOR);
   p.vx = Math.cos(a) * p.speed; p.vy = Math.min(0, Math.sin(a) * 260); p.face = Math.cos(a) >= 0 ? 1 : -1;
   p.dashCd = p.dashCdMax; p.dashBuffer = 0; p.inv = Math.max(p.inv, Math.min(0.25, p.dashCdMax * 0.6)); // immer kürzer als die Ladezeit, sonst wäre man dauernd unverwundbar
-  if (owns(OVER) > 1) p.surge = 1;
+  if (owns(OVER) > 1) p.surge = 1.5;
   const x1 = p.x, y1 = p.y - 27, dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy || 1, boom = owns(THUNDER), reach = 90 + 40 * Math.min(7, boom);
   echo(x0, y0 + 27, x1, y1 + 27, p.face, p.who); zap(x0, y0, x1, y1, 1.7); ring(x0, y0, boom > 1 ? reach : 46, SPARKS.storm[1], 0.35, 1, 8); ring(x1, y1, boom ? reach : 62, SPARKS.storm[1], 0.4, 1, boom ? 14 : 9);
   burst(x0, y0, SPARKS.storm[1], 14, 320); burst(x1, y1, SPARKS.storm[2], 14, 380); sound(2800, 160, 0.2, "sawtooth", 0.045); sound(120, 50, 0.22, "square", 0.04);
@@ -2803,7 +2806,7 @@ function blink() {
     const near = Math.hypot(ex - x0 - dx * k, ey - y0 - dy * k) < Math.max(e.w, e.h) / 2 + 16;
     if (near || (boom && Math.hypot(ex - x1, ey - y1) < reach + e.w / 2) || (boom > 1 && Math.hypot(ex - x0, ey - y0) < reach + e.w / 2)) {
       const d = Math.hypot(ex - x1, ey - y1); if (d < close) { close = d; first = e; }
-      hurtEnemy(e, CFG.blinkDamage + 2 * boom, a, 200);
+      hurtEnemy(e, CFG.blinkDamage + 3 * boom, a, 200);
     }
   }
   if (!owns(CHAIN)) return;
@@ -2822,10 +2825,10 @@ function chain(e) {
   for (let i = 0; i < jumpsOf(k); i++) {
     const o = nextLink(from.x, from.y - from.h / 2, CFG.chainRange, done, inside); if (!o) break;
     done.add(o); zap(from.x, from.y - from.h / 2, o.x, o.y - o.h / 2, 1 + 0.12 * k); if (k) ring(o.x, o.y - o.h / 2, 34 + o.w / 2, SPARKS.storm[1], 0.25, 1, 6);
-    hurtEnemy(o, 1 + k, Math.atan2(o.y - from.y, o.x - from.x), 160); from = o;
+    hurtEnemy(o, 2 + k, Math.atan2(o.y - from.y, o.x - from.x), 160); from = o;
   }
   if (done.size > 1) { sound(3000, 400, 0.12, "sawtooth", 0.03); ring(cx, cy, CFG.chainRange, SPARKS.storm[1], 0.22, 1, 3); }
-  else if (k > 1 && e.hp > 0) { zap(e.x + rand(-60, 60), e.y - e.h - 170, e.x, e.y - e.h / 2, 1.3); hurtEnemy(e, k - 1, 0, 0, SPARKS.storm[1]); }
+  else if (k > 1 && e.hp > 0) { zap(e.x + rand(-60, 60), e.y - e.h - 170, e.x, e.y - e.h / 2, 1.3); hurtEnemy(e, 2 * k - 1, 0, 0, SPARKS.storm[1]); }
 }
 // Fernkampf von Frost und Luna
 function shoot() {
@@ -2967,7 +2970,7 @@ function slash() {
   };
   for (const e of enemies) {
     if (p.hit.has(e) || !inArc(e.x, e.y - e.h / 2, e.w / 2)) continue;
-    const surge = p.surge > 0 ? owns(OVER) - 1 : 0; // Überspannung ab Stufe 2: nach dem Teleport stärker
+    const surge = p.surge > 0 ? owns(OVER) : 0; // Überspannung ab Stufe 2: nach dem Teleport stärker
     p.hit.add(e); hurtEnemy(e, trait().dmg[p.blade ? 1 : 0] + surge + Math.max(0, owns(SURF) - 3) + 2 * Math.max(0, owns(NERVE) - 3) + (p.fin && p.kind !== 3 ? 1 : 0), p.atkAng, p.fin ? 600 : 420);
     if (surge) burst(e.x, e.y - e.h / 2, SPARKS.storm[1], 12, 460);
     if (trait().blade === "poison") { addPoison(e, p); if (p.fin) addPoison(e, p); } // Vipers dritter Schlag vergiftet doppelt
