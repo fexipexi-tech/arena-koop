@@ -34,6 +34,12 @@
   }
   #choice[hidden] { display: none; }
   #choice h2 { font-size: 4cqw; line-height: 1.1; }
+  /* Countdown bei der Wahl: Balken läuft leer, in den letzten 5 Sekunden rot */
+  #choiceTime { display: grid; justify-items: center; gap: .7cqw; font-size: 1.8cqw; line-height: 1.2; font-weight: bold; font-variant-numeric: tabular-nums; }
+  #choiceTime[hidden] { display: none; }
+  #choiceTime i { display: block; width: 30cqw; height: 1.1cqw; padding: .2cqw; border-radius: 1cqw; background: #4b3346; }
+  #choiceTime u { display: block; height: 100%; border-radius: 1cqw; background: #ffc46b; transition: width .2s linear, background .3s; }
+  #choiceTime.hot { color: #ff9d92; } #choiceTime.hot u { background: #ec4a50; }
   #cards { display: grid; grid-template-columns: repeat(3, 23cqw); gap: 2cqw; }
   #cards button {
     display: grid; grid-template-rows: auto auto 1fr auto; justify-items: center; gap: 1cqw; padding: 2cqw 1.6cqw;
@@ -124,6 +130,7 @@
   dl { font-size: 15px; gap: 5px 14px; line-height: 1.3; }
   #choice { gap: 14px; }
   #choice h2 { font-size: 26px; }
+  #choiceTime { font-size: 15px; gap: 5px; } #choiceTime i { width: min(260px, 60vw); height: 9px; padding: 2px; border-radius: 5px; } #choiceTime u { border-radius: 3px; }
   #cards { grid-template-columns: repeat(3, minmax(0, 220px)); gap: 12px; }
   #cards.two { grid-template-columns: repeat(2, minmax(0, 220px)); }
   #cards button { font-size: 14px; padding: 14px 12px; gap: 6px; }
@@ -309,6 +316,7 @@
 </div>
 <div id="choice" hidden>
   <h2>Wähle ein Item</h2>
+  <div id="choiceTime" role="timer" hidden><span></span><i><u></u></i></div>
   <div id="cards"></div>
 </div>
 <script>
@@ -334,6 +342,7 @@ const CFG = {
   mobLife: 0.75, mobHarm: 1.5,                                 // normale Monster: weniger Leben, dafür mehr Schaden (Bosse und Wetter nicht)
   chillTime: 2, chillSlow: 0.4,                                // Frostbiss
   iceShotDamage: 5, iceShotSpeed: 1150, iceSpinTime: 0.38, // Eiszapfen des Eisstabs, lädt so schnell wie der Dash
+  pickTime: 15, pickGrace: 1.2, // Sekunden für Item- und Schwertwahl zu mehreren; so lange zählt noch, was in letzter Sekunde geklickt wurde
   bossEvery: 10, gladiatorHp: 100, frostHp: 200, pharaohHp: 320, witchHp: 450, // alle 10 Wellen ein Boss
   dragonHp: 590, krakenHp: 740, vampireHp: 900, titanHp: 1070, thorHp: 1250, emperorHp: 1440, // Wellen 50 bis 100
   musicVolume: 0.18, // Bossmusik, 0 bis 1
@@ -732,6 +741,7 @@ let p, enemies, shots, spawns, parts, ghosts, wave, score, waveDelay, banner, sh
 const keys = new Set();
 // p ist immer der Spieler, um den es gerade geht: beim Rechnen der Reihe nach jeder, sonst der eigene
 let players = [], me = 0, role = "", linked = false; // role: "host" oder "guest", me: eigene Nummer
+let choiceEnd = Infinity, choiceTick = 0; // Ende der Item-Wahl auf der eigenen Uhr (allein ohne Ende); zuletzt gezeigte Sekunde
 let picks = Array(MAX).fill(null), overlayText = ["", "", ""]; // Item-Wahl nach dem Boss; Text des Menüs für den Gast
 const isActive = q => !q.gone && q.hp > 0;
 const active = () => players.filter(isActive);
@@ -1211,7 +1221,8 @@ const cards = ITEMS.map((item, i) => {
 });
 let offered = []; // Nummern der drei Items, die gerade zur Wahl stehen
 function openChoice() {
-  mode = "choose"; releaseTouch(); if (role !== "guest") picks = Array(MAX).fill(null); $("choice").hidden = false;
+  mode = "choose"; releaseTouch(); $("choice").hidden = false;
+  if (role !== "guest") { picks = Array(MAX).fill(null); choiceEnd = alone() ? Infinity : now() + CFG.pickTime; }
   offered = ITEMS.map((_, i) => i).filter(i => ITEMS[i].kind === p.kind);
   $("choice").querySelector("h2").textContent = `Upgrade für ${trait().name}`;
   cards.forEach((b, i) => {
@@ -1224,7 +1235,30 @@ function openChoice() {
   // Kurz gesperrt, damit man im Kampfgetümmel nicht aus Versehen klickt
   for (const b of cards) { b.disabled = true; b.className = ""; }
   setTimeout(() => { for (const b of cards) b.disabled = false; }, 700);
+  tickChoice();
 }
+const choiceLeft = () => mode === "choose" && choiceEnd < Infinity ? Math.max(0, choiceEnd - now()) : null;
+function tickChoice() { // läuft über einen eigenen Takt, damit es auch weitergeht, wenn der Gastgeber gerade einen anderen Tab offen hat
+  if (role !== "guest" && mode === "choose") {
+    if (now() > choiceEnd + CFG.pickGrace) return drawLots();
+    if (now() < choiceEnd) choiceEnd = alone() ? Infinity : Math.min(choiceEnd, now() + CFG.pickTime); // allein muss niemand warten
+  }
+  const left = choiceLeft(), box = $("choiceTime"); box.hidden = left === null; if (left === null) return;
+  const s = Math.ceil(left), text = s ? `Noch ${s} ${s === 1 ? "Sekunde" : "Sekunden"}, dann entscheidet das Los` : "Das Los entscheidet!";
+  if (box.firstChild.textContent !== text) box.firstChild.textContent = text;
+  box.classList.toggle("hot", s <= 5); box.querySelector("u").style.width = 100 * Math.min(1, left / CFG.pickTime) + "%";
+  if (s !== choiceTick && s && s <= 3) sound(620, 620, 0.09, "sine", 0.06);
+  choiceTick = s;
+  if (!s) for (const b of cards) b.disabled = true;
+}
+function drawLots() { // Zeit um: wer noch nicht gewählt hat, bekommt eines seiner drei Items zugelost
+  players.forEach((q, k) => {
+    if (q.gone || picks[k]) return;
+    const own = ITEMS.map((_, i) => i).filter(i => ITEMS[i].kind === q.kind); picks[k] = { i: own[Math.floor(Math.random() * own.length)] };
+  });
+  settle(); sendState();
+}
+setInterval(tickChoice, 200);
 function choose(i) {
   if (mode !== "choose" || !offered.includes(i) || cards[i].disabled) return;
   cards.forEach((b, k) => { b.disabled = true; b.className = k === i ? "picked" : "gone"; });
@@ -1914,9 +1948,12 @@ function updatePowerup(dt) {
   // Für jeden liegt genau sein Schwert bereit, auch wenn er erst jetzt dazukommt
   powerup.swords = powerup.swords.filter(s => isActive(players[s.who]) && !players[s.who].blade);
   for (const q of active()) if (!q.blade && !powerup.swords.some(s => s.who === q.who)) powerup.swords.push({ kind: HEROES[q.kind].blade, who: q.who, x: clamp(q.x + 120, LEFT + 60, RIGHT - 60) });
+  // Zu mehreren gibt es nach der Zeit das Schwert von allein, damit niemand die anderen aufhält
+  if (alone()) delete powerup.left; else powerup.left = Math.max(0, (powerup.left ?? CFG.pickTime) - dt);
+  const late = powerup.left === 0;
   for (const { kind, x } of powerup.swords) if (Math.random() < dt * 25) ember(x + rand(-10, 10), powerup.y + rand(-30, 20), 0, 0, kind);
   for (const q of active()) if (!q.blade) as(q, () => {
-    const found = powerup.swords.find(s => s.who === p.who && Math.abs(s.x - p.x) <= 40 && Math.abs(powerup.y - (p.y - 27)) <= 60);
+    const found = powerup.swords.find(s => s.who === p.who && (late || (Math.abs(s.x - p.x) <= 40 && Math.abs(powerup.y - (p.y - 27)) <= 60)));
     if (!found) return;
     const { kind, x } = found;
     p.blade = kind; notice = 2.2; banner = 0; noticeText = HEROES[p.kind].sword + "!";
@@ -5595,9 +5632,9 @@ function draw() {
   const boss = enemies.find(e => e.boss);
   if (boss) drawBossBar(boss);
   if (powerup && notice <= 0 && mode === "play") {
-    g.font = "bold 44px 'Trebuchet MS', sans-serif"; label(p.blade || p.hp <= 0 ? "Es fehlen noch Schwerter" : "Hol dir dein Schwert!", VW / 2, 170);
+    g.font = "bold 44px 'Trebuchet MS', sans-serif"; label((p.blade || p.hp <= 0 ? "Es fehlen noch Schwerter" : "Hol dir dein Schwert!") + (powerup.left >= 0 ? " " + Math.ceil(powerup.left) : ""), VW / 2, 170);
   }
-  if (mode === "choose" && $("choice").hidden) { g.font = "bold 44px 'Trebuchet MS', sans-serif"; label("Es wählen noch nicht alle", VW / 2, 190); }
+  if (mode === "choose" && $("choice").hidden) { g.font = "bold 44px 'Trebuchet MS', sans-serif"; label("Es wählen noch nicht alle" + (choiceLeft() === null ? "" : " " + Math.ceil(choiceLeft())), VW / 2, 190); }
   if (notice > 0 && mode === "play") {
     g.globalAlpha = Math.min(1, notice * 2); g.font = "bold 54px 'Trebuchet MS', sans-serif";
     label(noticeText, VW / 2, banner > 0 ? 160 : 190); g.globalAlpha = 1;
@@ -5798,7 +5835,7 @@ function sendState() {
   lastSent = now();
   for (const o of [...enemies, ...shots]) o.id ??= ++ids;
   send({
-    k: "s", T: lastSent, mode, level: strength, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots: shots.map(({ dmg, by, chill, cut, tick, bite, pierce, seek, blast, burn, fall, ax, ay, bounce, stay, own, hard, ...seen }) => seen), over: overlayText, picked: picks.map(Boolean), w: W, weather: weather && { id: weather.id, t: weather.t, dur: weather.dur, dir: weather.dir },
+    k: "s", T: lastSent, mode, level: strength, map: MAPS.indexOf(MAP), wave, score, banner, notice, noticeText, fade, powerup, spawns: spawns.filter(s => s.t < s.warn + 0.1 || TYPES[s.type].boss), shots: shots.map(({ dmg, by, chill, cut, tick, bite, pierce, seek, blast, burn, fall, ax, ay, bounce, stay, own, hard, ...seen }) => seen), over: overlayText, picked: picks.map(Boolean), left: choiceLeft(), w: W, weather: weather && { id: weather.id, t: weather.t, dur: weather.dur, dir: weather.dir },
     players: players.map(q => q.gone ? {} : Object.fromEntries(Object.entries(slim(q)).filter(([k, v]) => v !== BLANK[k]))),
     enemies: enemies.map(e => Object.fromEntries(Object.entries(e).filter(([k, v]) => k === "type" || (TYPES[e.type][k] !== v && !INNER.includes(k) && !(k === "vx" && !e.boss) && !(k === "flash" && v <= 0))))),
     events: events.splice(0),
@@ -5834,6 +5871,7 @@ function fromHost(m) {
   if (m.mode !== "play" && m.mode !== "choose" && Array.isArray(m.over)) {
     if (mode !== m.mode || $("title").textContent !== m.over[0]) { releaseTouch(); if (m.mode !== "menu") show(...m.over.map(String)); $("go").disabled = false; $("choice").hidden = true; }
   }
+  choiceEnd = typeof m.left === "number" ? Math.min(choiceEnd, now() + num(m.left, 0, 60)) : Infinity; // der kleinste Wert ist am genauesten
   if (mode === m.mode) return;
   mode = m.mode;
   if (mode === "over" && guestWave >= 0) reportRun();
